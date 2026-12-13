@@ -168,16 +168,15 @@ async def _ask_gemini(content_blocks: list, system=None, instruction=None, fast:
             try:
                 cfg = dict(system_instruction=(system or SYSTEM_BLOCKS)[0]["text"], response_mime_type="application/json",
                            max_output_tokens=2000 if fast else 16000, temperature=0.2)
-                if fast and not _NO_THINK_CFG:
-                    cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
                 resp = await client.aio.models.generate_content(
                     model=model, contents=[types.Content(role="user", parts=parts)],
                     config=types.GenerateContentConfig(**cfg))
                 break
             except Exception as e:
-                if fast and "thinking" in str(e).lower() and not _NO_THINK_CFG:
-                    _NO_THINK_CFG.append(True)  # модель не дает отключить размышления
-                    continue
+                if "INVALID_ARGUMENT" in str(e) or "NOT_FOUND" in str(e):
+                    logging.warning("Gemini %s не принял запрос (%s), пробую следующую модель", model, str(e)[:80])
+                    _EXHAUSTED.add(model)
+                    break
                 if _is_daily_quota(e):
                     logging.warning("Gemini %s: дневной лимит исчерпан, переключаюсь на следующую модель", model)
                     _EXHAUSTED.add(model)
