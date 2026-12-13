@@ -6,15 +6,18 @@ T = {
         "title": "Разбор договора",
         "grade": "Оценка договора",
         "amount": "Сумма займа",
-        "received": "На руки",
+        "received": "Вы получите на руки",
         "term": "Срок",
         "months": "мес.",
         "rate": "Ставка",
-        "gesv": "ГЭСВ в договоре / по расчету",
+        "gesv": "Реальная стоимость кредита (ГЭСВ)",
+        "per_year": "в год",
+        "gesv_low": "в договоре указано {d} - это меньше реальной",
+        "summary": "Итог: вы вернете банку на {o} больше, чем получите. Нарушений закона: {v}.",
         "monthly": "Ежемесячный платеж",
         "overpay": "Переплата",
         "fees": "Скрытые платежи",
-        "penalties": "Штрафы (только при условии)",
+        "penalties": "Штрафы (только если нарушить условия)",
         "flags": "Красные флаги",
         "violation": "нарушение закона",
         "unfavorable": "невыгодное условие",
@@ -29,15 +32,18 @@ T = {
         "title": "Шартты талдау",
         "grade": "Шарттың бағасы",
         "amount": "Қарыз сомасы",
-        "received": "Қолға",
+        "received": "Қолыңызға тиетін сома",
         "term": "Мерзімі",
         "months": "ай",
         "rate": "Мөлшерлеме",
-        "gesv": "СЖТМ шартта / есеп бойынша",
+        "gesv": "Кредиттің нақты құны (СЖТМ)",
+        "per_year": "жылына",
+        "gesv_low": "шартта {d} деп көрсетілген - бұл нақтыдан аз",
+        "summary": "Қорытынды: банкке алған сомаңыздан {o} артық қайтарасыз. Заң бұзушылықтар: {v}.",
         "monthly": "Ай сайынғы төлем",
         "overpay": "Артық төлем",
         "fees": "Жасырын төлемдер",
-        "penalties": "Айыппұлдар (тек белгілі бір жағдайда)",
+        "penalties": "Айыппұлдар (тек шарт бұзылса)",
         "flags": "Қызыл жалаушалар",
         "violation": "заң бұзушылық",
         "unfavorable": "тиімсіз талап",
@@ -72,20 +78,25 @@ def format_report(r: dict) -> list[str]:
     s = r.get("summary", {})
     grade = r.get("grade", "?")
 
+    violations = sum(1 for f in (r.get("red_flags") or []) if f.get("violation"))
+    gesv = s.get("gesv_calculated") or s.get("gesv_declared")
+    gesv_line = f"{t['gesv']}: <b>{_pct(gesv)}</b> {t['per_year']}"
+    d = s.get("gesv_declared")
+    if d is not None and gesv is not None and gesv - d > 1:
+        gesv_line += f" ({t['gesv_low'].format(d=_pct(d))})"
+
     head = [
         f"<b>📄 {t['title']}</b>",
-        f"<b>{t['grade']}: {escape(grade)}</b> - {t['grades'].get(grade, '')}",
+        "",
+        f"<b>{t['summary'].format(o=_money(s.get('overpay')), v=violations)}</b>",
+        f"{t['grade']}: <b>{escape(grade)}</b> - {t['grades'].get(grade, '')}",
         "",
         f"{t['amount']}: {_money(s.get('amount'))}",
         f"{t['received']}: {_money(s.get('received'))}",
         f"{t['term']}: {s.get('term_months', '-')} {t['months']}",
-        f"{t['rate']}: {_pct(s.get('rate'))}",
-        f"{t['gesv']}: {_pct(s.get('gesv_declared'))} / {_pct(s.get('gesv_calculated'))}",
         f"{t['monthly']}: {_money(s.get('monthly_payment'))}",
-        f"<b>{t['overpay']}: {_money(s.get('overpay'))}</b>",
+        gesv_line,
     ]
-    if s.get("overpay_formula"):
-        head.append(f"<i>{escape(s['overpay_formula'])}</i>")
 
     body = ["", f"<b>💸 {t['fees']}</b>"]
     fees = r.get("hidden_fees") or []
