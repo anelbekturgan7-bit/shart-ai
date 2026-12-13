@@ -14,6 +14,12 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 
+import asyncio
+from collections import defaultdict
+
+_locks: dict = defaultdict(asyncio.Lock)  # по чату: два файла подряд не должны затирать друг друга
+
+
 class Multi(StatesGroup):
     loans = State()  # ждем файлы/фото договоров или строки вручную
     amount = State()
@@ -34,6 +40,7 @@ T = {
         "est": " (примерно, по графику)",
         "cant": "Не нашла в документе ставку или платеж. Напишите этот кредит вручную: название / остаток / ставка % / платеж.",
         "done": "✅ Готово",
+        "wait_more": "Еще читаю файлов: {n}. Подождите немного - как только дочитаю, сразу перейдем к расчету.",
         "cancel_b": "Отменить",
         "bad_line": "Не поняла строку: «{l}». Формат: название / остаток / ставка % / платеж. Попробуйте еще раз.",
         "need_two": "Нужно хотя бы 2 кредита, чтобы было из чего выбирать. Добавьте еще один.",
@@ -70,6 +77,7 @@ T = {
         "est": " (шамамен, кесте бойынша)",
         "cant": "Құжаттан мөлшерлемені немесе төлемді таппадым. Бұл кредитті қолмен жазыңыз: атауы / қалдық / мөлшерлеме % / төлем.",
         "done": "✅ Дайын",
+        "wait_more": "Әлі оқып жатырмын, файлдар: {n}. Аздап күтіңіз - оқып болған соң бірден есептеуге көшеміз.",
         "cancel_b": "Болдырмау",
         "bad_line": "Жолды түсінбедім: «{l}». Формат: атауы / қалдық / мөлшерлеме % / төлем. Қайта көріңіз.",
         "need_two": "Таңдау үшін кемінде 2 кредит керек. Тағы біреуін қосыңыз.",
@@ -274,14 +282,14 @@ def loan_from_extract(x: dict, today: dt.date | None = None):
             "payment": float(pay), "estimated": est, "nom": float(nom)}
 
 
-async def _add(message: Message, state: FSMContext, loan: dict, lang: str):
+async def _add(message: Message, state: FSMContext, loan: dict, lang: str, pending_delta: int = 0):
     data = await state.get_data()
     loans = data.get("loans", [])
     names = {l["name"] for l in loans}
     if loan["name"] in names:
         loan["name"] = f"{loan['name']} {len(loans) + 1}"
     loans.append(loan)
-    await state.update_data(loans=loans)
+    await state.update_data(loans=loans, pending=max(0, data.get("pending", 0) + pending_delta))
     t = T[lang]
     await message.answer(t["added"].format(n=loan["name"], b=_money(loan["balance"]), est=t["est"] if loan.get("estimated") else "",
                                            r=_pct(loan["rate"]), p=_money(loan["payment"]), k=len(loans)), reply_markup=kb(lang))
@@ -320,28 +328,52 @@ def register(dp: Dispatcher):
         data = await state.get_data()
         lang = data.get("lang", lang_of(cb))
         await cb.answer()
+        if data.get("pending", 0) > 0:
+            await state.update_data(auto_done=True)
+            await cb.message.answer(T[lang]["wait_more"].format(n=data["pending"]))
+            return
+        await _finish(cb.message, state, lang)
+
+    async def _finish(message: Message, state: FSMContext, lang: str):
+        data = await state.get_data()
         if len(data.get("loans", [])) < 2:
-            await cb.message.answer(T[lang]["need_two"], reply_markup=kb(lang))
+            await state.update_data(auto_done=False)
+            await message.answer(T[lang]["need_two"], reply_markup=kb(lang))
             return
         await state.set_state(Multi.amount)
-        await cb.message.answer(T[lang]["ask_amount"])
+        await message.answer(T[lang]["ask_amount"])
 
     async def _from_file(message: Message, bot: Bot, state: FSMContext, file_id: str, media_type: str):
         from analyzer import extract_loan
-        lang = (await state.get_data()).get("lang", "ru")
+        key = message.chat.id
+        async with _locks[key]:
+            data = await state.get_data()
+            lang = data.get("lang", "ru")
+            await state.update_data(pending=data.get("pending", 0) + 1)
         wait = await message.answer(T[lang]["reading"])
         try:
             buf = await bot.download(file_id)
-            loan = loan_from_extract(await extract_loan(buf.read(), media_type))
+            loan = loan_from_extract(await asyncio.wait_for(extract_loan(buf.read(), media_type), timeout=90))
         except Exception:
             logging.exception("extract failed")
             loan = None
         finally:
-            await wait.delete()
-        if not loan:
-            await message.answer(T[lang]["cant"], reply_markup=kb(lang))
-            return
-        await _add(message, state, loan, lang)
+            try:
+                await wait.delete()
+            except Exception:
+                pass
+        async with _locks[key]:
+            if await state.get_state() != Multi.loans.state:
+                return  # человек уже отменил
+            if loan:
+                await _add(message, state, loan, lang, pending_delta=-1)
+            else:
+                d = await state.get_data()
+                await state.update_data(pending=max(0, d.get("pending", 0) - 1))
+                await message.answer(T[lang]["cant"], reply_markup=kb(lang))
+            d = await state.get_data()
+            if d.get("auto_done") and d.get("pending", 0) == 0:
+                await _finish(message, state, lang)
 
     @dp.message(Multi.loans, F.document)
     async def on_doc(message: Message, bot: Bot, state: FSMContext):

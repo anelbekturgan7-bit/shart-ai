@@ -79,11 +79,11 @@ def provider() -> str:
     return "gemini" if os.environ.get("GEMINI_API_KEY") else "claude"
 
 
-async def _ask(content_blocks: list, system=None, instruction=None) -> dict:
+async def _ask(content_blocks: list, system=None, instruction=None, fast: bool = False) -> dict:
     system = system or SYSTEM_BLOCKS
     instruction = instruction or USER_INSTRUCTION
     if provider() == "gemini":
-        return await _ask_gemini(content_blocks, system, instruction)
+        return await _ask_gemini(content_blocks, system, instruction, fast)
     return await _ask_claude(content_blocks, system, instruction)
 
 
@@ -102,10 +102,11 @@ async def extract_loan(file_bytes: bytes, media_type: str) -> dict:
     data = base64.standard_b64encode(file_bytes).decode()
     kind = "document" if media_type == "application/pdf" else "image"
     block = {"type": kind, "source": {"type": "base64", "media_type": media_type, "data": data}}
-    return await _ask([block], system=EXTRACT_SYSTEM, instruction="Извлеки параметры кредита. Верни только JSON.")
+    return await _ask([block], system=EXTRACT_SYSTEM, instruction="Извлеки параметры кредита. Верни только JSON.", fast=True)
 
 
 _GEMINI_MODEL = None
+_NO_THINK_CFG: list = []
 
 
 async def _gemini_model(client) -> str:
@@ -134,7 +135,7 @@ async def _gemini_model(client) -> str:
     return _GEMINI_MODEL
 
 
-async def _ask_gemini(content_blocks: list, system=None, instruction=None) -> dict:
+async def _ask_gemini(content_blocks: list, system=None, instruction=None, fast: bool = False) -> dict:
     from google import genai
     from google.genai import types
 
@@ -158,12 +159,16 @@ async def _ask_gemini(content_blocks: list, system=None, instruction=None) -> di
         config=types.GenerateContentConfig(
             system_instruction=(system or SYSTEM_BLOCKS)[0]["text"],
             response_mime_type="application/json",
-            max_output_tokens=16000,
+            max_output_tokens=2000 if fast else 16000,
             temperature=0.2,
+            **({"thinking_config": types.ThinkingConfig(thinking_budget=0)} if fast and not _NO_THINK_CFG else {}),
         ),
             )
             break
-        except Exception as e:  # 503 перегрузка / 429 лимит бесплатного уровня: ждем и пробуем снова
+        except Exception as e:  # 503 перегрузка
+            if fast and "thinking" in str(e).lower() and not _NO_THINK_CFG:
+                _NO_THINK_CFG.append(True)  # модель не дает отключить размышления - повторяем без настройки
+                return await _ask_gemini(content_blocks, system, instruction, fast)
             if attempt < 3 and any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
                 logging.warning("Gemini занят (%s), повтор через %s с", str(e)[:60], 20 * (attempt + 1))
                 await asyncio.sleep(20 * (attempt + 1))
