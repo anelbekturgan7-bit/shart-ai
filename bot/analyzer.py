@@ -3,6 +3,7 @@ import base64
 import logging
 import json
 import os
+os.environ["ANTHROPIC_API_KEY"] = "".join(os.environ.get("ANTHROPIC_API_KEY", "").split())
 import re
 from pathlib import Path
 
@@ -49,6 +50,11 @@ def _parse_json(text: str) -> dict:
     return json.loads(text[start : end + 1])
 
 
+async def analyze_text(contract_text: str) -> dict:
+    """Разбор договора, переданного текстом (для evals)."""
+    return await _ask([{"type": "text", "text": f"<contract>\n{contract_text}\n</contract>"}])
+
+
 async def analyze(file_bytes: bytes, media_type: str) -> dict:
     """media_type: application/pdf, image/jpeg или image/png."""
     data = base64.standard_b64encode(file_bytes).decode()
@@ -56,12 +62,15 @@ async def analyze(file_bytes: bytes, media_type: str) -> dict:
         source_block = {"type": "document", "source": {"type": "base64", "media_type": media_type, "data": data}}
     else:
         source_block = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
+    return await _ask([source_block])
 
+
+async def _ask(content_blocks: list) -> dict:
     resp = await _client().messages.create(
         model=os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5"),
         max_tokens=16000,
         system=SYSTEM_BLOCKS,
-        messages=[{"role": "user", "content": [source_block, {"type": "text", "text": USER_INSTRUCTION}]}],
+        messages=[{"role": "user", "content": content_blocks + [{"type": "text", "text": USER_INSTRUCTION}]}],
     )
     text = "".join(b.text for b in resp.content if b.type == "text")
     logging.info("Claude: stop_reason=%s, output_tokens=%s, input_tokens=%s, cache_read=%s",

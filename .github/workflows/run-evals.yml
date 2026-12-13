@@ -1,0 +1,27 @@
+name: Прогнать evals (модель бота)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r bot/requirements.txt
+      - name: Прогон 16 договоров через Claude API
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python evals/run_api_eval.py out
+      - name: Метрики - настроечный набор (TEST)
+        run: python evals/score.py out --details || true
+      - name: Метрики - слепой набор (H)
+        run: python evals/score.py out --labels=holdout/labels_holdout.json --details || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-outputs
+          path: out
