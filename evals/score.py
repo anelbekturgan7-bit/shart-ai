@@ -39,6 +39,9 @@ def norms(text):
     for art, pts in re.findall(r"ст\.?\s*(\d+)\s*(?:п\.?\s*([\d,\s\-и]+))?", text):
         for p in re.findall(r"\d+", pts or "") or [""]:
             out.add(f"ст{art}п{p}")
+    # казахские ссылки: «53-бап 6-тармақ», «53-бабы 6-тармағы»
+    for art, p in re.findall(r"(\d+)-ба[пб]\S*\s*(\d+)-тармақ", text):
+        out.add(f"ст{art}п{p}")
     if "44" in text and "правил" in text:
         for p in re.findall(r"п\.?\s*([\d,\s]+)", text.split("44", 1)[1]):
             for n in re.findall(r"\d+", p):
