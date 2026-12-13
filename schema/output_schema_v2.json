@@ -110,6 +110,19 @@
             "null"
           ],
           "description": "ГЭСВ, пересчитанная с учетом всех комиссий, %"
+        },
+        "loan_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "unsecured",
+            "secured",
+            "mortgage",
+            null
+          ],
+          "description": "Вид займа для сравнения с предельной ГЭСВ: unsecured - беззалоговый, secured - с залогом, mortgage - ипотека"
         }
       }
     },

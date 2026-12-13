@@ -15,6 +15,10 @@ T = {
         "k_hidden_d": "{n} на сумму {s}",
         "details": "Условия",
         "more": "Что еще важно знать",
+        "cmp": "Для сравнения: по закону ГЭСВ {kind} не может быть выше {cap}.",
+        "cmp_ok": "Ваша ставка ниже этого предела.",
+        "cmp_bad": "Ваша ставка выше предела - это нарушение закона.",
+        "kinds": {"unsecured": "беззалогового займа", "secured": "займа с залогом", "mortgage": "ипотеки"},
         "grade": "Оценка договора",
         "amount": "Сумма займа",
         "received": "Вы получите на руки",
@@ -53,6 +57,10 @@ T = {
         "k_hidden_d": "{n}, сомасы {s}",
         "details": "Шарттары",
         "more": "Тағы білу маңызды",
+        "cmp": "Салыстыру үшін: заң бойынша {kind} СЖТМ {cap} жоғары болмауы керек.",
+        "cmp_ok": "Сіздің мөлшерлемеңіз бұл шектен төмен.",
+        "cmp_bad": "Сіздің мөлшерлемеңіз шектен жоғары - бұл заң бұзушылық.",
+        "kinds": {"unsecured": "кепілсіз қарыздың", "secured": "кепілдегі қарыздың", "mortgage": "ипотеканың"},
         "grade": "Шарттың бағасы",
         "amount": "Қарыз сомасы",
         "received": "Қолыңызға тиетін сома",
@@ -119,6 +127,11 @@ def format_report(r: dict) -> list[str]:
     over = s.get("overpay")
     tot = (rec or 0) + (over or 0) if rec is not None and over is not None else None
     fee_sum = sum((x.get("amount") or 0) for x in fees)
+    caps = {"unsecured": 46, "secured": 35, "mortgage": 20}  # пост. АРРФР № 84 / НБ РК № 51
+    lt = s.get("loan_type")
+    cmp_line = None
+    if lt in caps and gesv is not None:
+        cmp_line = "   " + t["cmp"].format(kind=t["kinds"][lt], cap=_pct(caps[lt])) + " " + (t["cmp_ok"] if gesv <= caps[lt] else t["cmp_bad"])
 
     head = [
         f"<b>📄 {t['title']}</b>",
@@ -129,6 +142,7 @@ def format_report(r: dict) -> list[str]:
         (f"   {t['k_over_d'].format(tot=_money(tot), rec=_money(rec))}" if tot is not None else None),
         f"📈 {t['k_rate']}: <b>{_pct(gesv)}</b> {t['per_year']}",
         (f"   {rate_note}" if rate_note else None),
+        cmp_line,
         f"🔍 {t['k_hidden']}: <b>{t['k_hidden_d'].format(n=len(fees), s=_money(fee_sum)) if fees else t['none']}</b>",
         "",
         f"<b>{t['details']}</b>",
