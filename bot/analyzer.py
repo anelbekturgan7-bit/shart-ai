@@ -129,8 +129,11 @@ async def _ask_gemini(content_blocks: list) -> dict:
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     model = await _gemini_model(client)
-    resp = await client.aio.models.generate_content(
-        model=model,
+    import asyncio
+    for attempt in range(4):
+        try:
+            resp = await client.aio.models.generate_content(
+                model=model,
         contents=[types.Content(role="user", parts=parts)],
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_BLOCKS[0]["text"],
@@ -138,7 +141,14 @@ async def _ask_gemini(content_blocks: list) -> dict:
             max_output_tokens=16000,
             temperature=0.2,
         ),
-    )
+            )
+            break
+        except Exception as e:  # 503 перегрузка / 429 лимит бесплатного уровня: ждем и пробуем снова
+            if attempt < 3 and any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+                logging.warning("Gemini занят (%s), повтор через %s с", str(e)[:60], 20 * (attempt + 1))
+                await asyncio.sleep(20 * (attempt + 1))
+                continue
+            raise
     text = resp.text or ""
     um = resp.usage_metadata
     logging.info("Gemini %s: input_tokens=%s, output_tokens=%s", model,
