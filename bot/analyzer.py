@@ -105,37 +105,47 @@ async def extract_loan(file_bytes: bytes, media_type: str) -> dict:
     return await _ask([block], system=EXTRACT_SYSTEM, instruction="Извлеки параметры кредита. Верни только JSON.", fast=True)
 
 
-_GEMINI_MODEL = None
+_GEMINI_MODELS: list = []      # кандидаты, от лучшей модели к запасным
+_EXHAUSTED: set = set()        # модели, у которых закончился дневной бесплатный лимит
 _NO_THINK_CFG: list = []
 
 
-async def _gemini_model(client) -> str:
-    """Берет GEMINI_MODEL, а если не задан - самую новую доступную Flash-модель для текста."""
-    global _GEMINI_MODEL
-    if _GEMINI_MODEL:
-        return _GEMINI_MODEL
-    wanted = os.environ.get("GEMINI_MODEL", "").strip()
+class QuotaExhausted(AnalysisError):
+    """Дневной бесплатный лимит закончился у всех моделей."""
+
+
+def _ver(n: str) -> float:
+    nums = re.findall(r"\d+(?:\.\d+)?", n)
+    return float(nums[0]) if nums else 0.0
+
+
+async def _gemini_models(client) -> list:
+    """Список Flash-моделей: сначала GEMINI_MODEL, затем новые Flash, затем Flash-Lite.
+    У каждой модели свой дневной лимит бесплатного уровня, поэтому при исчерпании переходим к следующей."""
+    if _GEMINI_MODELS:
+        return _GEMINI_MODELS
     names = []
     async for m in await client.aio.models.list():
-        acts = getattr(m, "supported_actions", None) or []
-        if "generateContent" in acts:
+        if "generateContent" in (getattr(m, "supported_actions", None) or []):
             names.append(m.name.split("/")[-1])
     logging.info("Gemini: доступные модели: %s", ", ".join(names))
-    if wanted and wanted in names:
-        _GEMINI_MODEL = wanted
-    else:
-        bad = ("lite", "tts", "image", "live", "audio", "embed", "preview", "exp", "latest", "transcribe")
-        flash = [n for n in names if "flash" in n and not any(b in n for b in bad)]
-        def ver(n):
-            nums = re.findall(r"\d+(?:\.\d+)?", n)
-            return float(nums[0]) if nums else 0.0
-        flash.sort(key=ver, reverse=True)
-        _GEMINI_MODEL = flash[0] if flash else (wanted or "gemini-2.5-flash")
-    logging.info("Gemini: выбрана модель %s", _GEMINI_MODEL)
-    return _GEMINI_MODEL
+    bad = ("tts", "image", "live", "audio", "embed", "preview", "exp", "latest", "transcribe", "banana", "omni")
+    flash = sorted([n for n in names if "flash" in n and "lite" not in n and not any(x in n for x in bad)], key=_ver, reverse=True)
+    lite = sorted([n for n in names if "flash-lite" in n and not any(x in n for x in bad)], key=_ver, reverse=True)
+    wanted = os.environ.get("GEMINI_MODEL", "").strip()
+    order = ([wanted] if wanted in names else []) + [n for n in flash + lite if n != wanted]
+    _GEMINI_MODELS.extend(order or ["gemini-2.5-flash"])
+    logging.info("Gemini: порядок моделей: %s", ", ".join(_GEMINI_MODELS))
+    return _GEMINI_MODELS
+
+
+def _is_daily_quota(e: Exception) -> bool:
+    t = str(e)
+    return "RESOURCE_EXHAUSTED" in t and ("per day" in t.lower() or "PerDay" in t or "requests_per_day" in t)
 
 
 async def _ask_gemini(content_blocks: list, system=None, instruction=None, fast: bool = False) -> dict:
+    import asyncio
     from google import genai
     from google.genai import types
 
@@ -149,31 +159,38 @@ async def _ask_gemini(content_blocks: list, system=None, instruction=None, fast:
     parts.append(types.Part.from_text(text=instruction or USER_INSTRUCTION))
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = await _gemini_model(client)
-    import asyncio
-    for attempt in range(4):
-        try:
-            resp = await client.aio.models.generate_content(
-                model=model,
-        contents=[types.Content(role="user", parts=parts)],
-        config=types.GenerateContentConfig(
-            system_instruction=(system or SYSTEM_BLOCKS)[0]["text"],
-            response_mime_type="application/json",
-            max_output_tokens=2000 if fast else 16000,
-            temperature=0.2,
-            **({"thinking_config": types.ThinkingConfig(thinking_budget=0)} if fast and not _NO_THINK_CFG else {}),
-        ),
-            )
+    models = await _gemini_models(client)
+    if fast:  # для простого извлечения сначала легкие модели: быстрее и не тратят лимит основной
+        models = [m for m in models if "lite" in m] + [m for m in models if "lite" not in m]
+    resp, model = None, None
+    for model in [m for m in models if m not in _EXHAUSTED]:
+        for attempt in range(3):
+            try:
+                cfg = dict(system_instruction=(system or SYSTEM_BLOCKS)[0]["text"], response_mime_type="application/json",
+                           max_output_tokens=2000 if fast else 16000, temperature=0.2)
+                if fast and not _NO_THINK_CFG:
+                    cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+                resp = await client.aio.models.generate_content(
+                    model=model, contents=[types.Content(role="user", parts=parts)],
+                    config=types.GenerateContentConfig(**cfg))
+                break
+            except Exception as e:
+                if fast and "thinking" in str(e).lower() and not _NO_THINK_CFG:
+                    _NO_THINK_CFG.append(True)  # модель не дает отключить размышления
+                    continue
+                if _is_daily_quota(e):
+                    logging.warning("Gemini %s: дневной лимит исчерпан, переключаюсь на следующую модель", model)
+                    _EXHAUSTED.add(model)
+                    break
+                if attempt < 2 and any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+                    logging.warning("Gemini %s занят (%s), повтор через %s с", model, str(e)[:60], 15 * (attempt + 1))
+                    await asyncio.sleep(15 * (attempt + 1))
+                    continue
+                raise
+        if resp is not None:
             break
-        except Exception as e:  # 503 перегрузка
-            if fast and "thinking" in str(e).lower() and not _NO_THINK_CFG:
-                _NO_THINK_CFG.append(True)  # модель не дает отключить размышления - повторяем без настройки
-                return await _ask_gemini(content_blocks, system, instruction, fast)
-            if attempt < 3 and any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
-                logging.warning("Gemini занят (%s), повтор через %s с", str(e)[:60], 20 * (attempt + 1))
-                await asyncio.sleep(20 * (attempt + 1))
-                continue
-            raise
+    if resp is None:
+        raise QuotaExhausted("Бесплатный дневной лимит Gemini исчерпан у всех моделей")
     text = resp.text or ""
     um = resp.usage_metadata
     logging.info("Gemini %s: input_tokens=%s, output_tokens=%s", model,

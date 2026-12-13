@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
-from analyzer import AnalysisError, analyze  # noqa: E402
+from analyzer import AnalysisError, QuotaExhausted, analyze  # noqa: E402
 from formatter import format_report  # noqa: E402
 import insurance  # noqa: E402
 import multiloan  # noqa: E402
@@ -59,6 +59,8 @@ async def _run(message: Message, bot: Bot, file_id: str, size: int, media_type: 
         report = await analyze(buf.read(), media_type)
         for part in format_report(report):
             await message.answer(part)
+    except QuotaExhausted:
+        await message.answer("Бесплатный лимит разборов на сегодня закончился. Попробуйте завтра.")
     except AnalysisError:
         logging.exception("analysis failed")
         await message.answer("Не получилось разобрать договор. Попробуйте отправить PDF или более четкое фото.")

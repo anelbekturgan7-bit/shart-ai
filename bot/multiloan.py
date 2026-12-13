@@ -38,6 +38,7 @@ T = {
         "reading": "⏳ Читаю, это займет несколько секунд...",
         "added": "✅ Добавила: <b>{n}</b> - остаток {b}{est}, ставка {r}, платеж {p}.\nКредитов: {k}. Пришлите следующий или нажмите «Готово».",
         "est": " (примерно, по графику)",
+        "quota": "Бесплатный лимит распознавания на сегодня закончился. Напишите этот кредит вручную: название / остаток / ставка % / платеж.",
         "cant": "Не нашла в документе ставку или платеж. Напишите этот кредит вручную: название / остаток / ставка % / платеж.",
         "done": "✅ Готово",
         "wait_more": "Еще читаю файлов: {n}. Подождите немного - как только дочитаю, сразу перейдем к расчету.",
@@ -75,6 +76,7 @@ T = {
         "reading": "⏳ Оқып жатырмын, бірнеше секунд...",
         "added": "✅ Қосылды: <b>{n}</b> - қалдық {b}{est}, мөлшерлеме {r}, төлем {p}.\nКредиттер: {k}. Келесісін жіберіңіз немесе «Дайын» басыңыз.",
         "est": " (шамамен, кесте бойынша)",
+        "quota": "Бүгінгі тегін тану лимиті бітті. Бұл кредитті қолмен жазыңыз: атауы / қалдық / мөлшерлеме % / төлем.",
         "cant": "Құжаттан мөлшерлемені немесе төлемді таппадым. Бұл кредитті қолмен жазыңыз: атауы / қалдық / мөлшерлеме % / төлем.",
         "done": "✅ Дайын",
         "wait_more": "Әлі оқып жатырмын, файлдар: {n}. Аздап күтіңіз - оқып болған соң бірден есептеуге көшеміз.",
@@ -344,16 +346,19 @@ def register(dp: Dispatcher):
         await message.answer(T[lang]["ask_amount"])
 
     async def _from_file(message: Message, bot: Bot, state: FSMContext, file_id: str, media_type: str):
-        from analyzer import extract_loan
+        from analyzer import QuotaExhausted, extract_loan
         key = message.chat.id
         async with _locks[key]:
             data = await state.get_data()
             lang = data.get("lang", "ru")
             await state.update_data(pending=data.get("pending", 0) + 1)
         wait = await message.answer(T[lang]["reading"])
+        quota = False
         try:
             buf = await bot.download(file_id)
             loan = loan_from_extract(await asyncio.wait_for(extract_loan(buf.read(), media_type), timeout=90))
+        except QuotaExhausted:
+            loan, quota = None, True
         except Exception:
             logging.exception("extract failed")
             loan = None
@@ -370,7 +375,7 @@ def register(dp: Dispatcher):
             else:
                 d = await state.get_data()
                 await state.update_data(pending=max(0, d.get("pending", 0) - 1))
-                await message.answer(T[lang]["cant"], reply_markup=kb(lang))
+                await message.answer(T[lang]["quota" if quota else "cant"], reply_markup=kb(lang))
             d = await state.get_data()
             if d.get("auto_done") and d.get("pending", 0) == 0:
                 await _finish(message, state, lang)
