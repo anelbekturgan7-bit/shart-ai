@@ -5,6 +5,7 @@
 Использование:
     python evals/score.py evals/run_003/            # папка с файлами TEST-00N.json
     python evals/score.py evals/run_003/ --details  # с разбором по флагам
+    python evals/score.py holdout/run_001/ --labels=holdout/labels_holdout.json
 
 Метрики:
     recall        - доля размеченных флагов, найденных моделью (сопоставление по пунктам договора)
@@ -123,9 +124,11 @@ def main():
         sys.exit(1)
     run_dir = Path(sys.argv[1])
     details = "--details" in sys.argv
-    labels = {c["id"]: c for c in json.load(open(ROOT / "labels.json", encoding="utf-8"))["contracts"]}
+    lab_arg = [a for a in sys.argv if a.startswith("--labels=")]
+    lab_path = Path(lab_arg[0].split("=", 1)[1]) if lab_arg else ROOT / "labels.json"
+    labels = {c["id"]: c for c in json.load(open(lab_path, encoding="utf-8"))["contracts"]}
     results = []
-    for f in sorted(run_dir.glob("TEST-*.json")):
+    for f in sorted(list(run_dir.glob("TEST-*.json")) + list(run_dir.glob("H-*.json"))):
         out = json.load(open(f, encoding="utf-8"))
         cid = out.get("contract_id") or f.stem
         if cid not in labels:

@@ -1,0 +1,416 @@
+{
+  "_meta": {
+    "description": "Слепой набор (holdout). Разметка зафиксирована до первого прогона модели. Изменять разметку после прогона запрещено: исправления фиксируются отдельно в holdout/LABEL_DISPUTES.md без изменения этого файла.",
+    "frozen": "2026-12-13"
+  },
+  "contracts": [
+    {
+      "id": "H-01",
+      "file": "holdout/contracts/h01.md",
+      "language": "ru",
+      "summary": {
+        "amount": 500000,
+        "received": 500000,
+        "term_months": 6,
+        "rate": 20.0,
+        "monthly_payment": 88261,
+        "total_paid": 529566,
+        "overpay": 29566,
+        "gesv_actual": 21.9,
+        "gesv_declared": 21.9
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [],
+      "grade": "A",
+      "note": "Чистый короткий договор"
+    },
+    {
+      "id": "H-02",
+      "file": "holdout/contracts/h02.md",
+      "language": "ru",
+      "summary": {
+        "amount": 1200000,
+        "received": 1200000,
+        "term_months": 24,
+        "rate": 22.0,
+        "monthly_payment": 62254,
+        "total_paid": 1494096,
+        "overpay": 294096,
+        "gesv_actual": 24.4,
+        "gesv_declared": 24.4
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "Платежи по займу в тенге привязаны к курсу доллара США: при росте курса растет платеж. Индексация по займу физлица в тенге запрещена",
+          "risk": "high",
+          "clause": "3.4",
+          "law_ref": "ст. 58 п. 22 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "D",
+      "note": "Индексация к валюте"
+    },
+    {
+      "id": "H-03",
+      "file": "holdout/contracts/h03_kz.md",
+      "language": "kk",
+      "summary": {
+        "amount": 2000000,
+        "received": 1990000,
+        "term_months": 36,
+        "rate": 19.0,
+        "monthly_payment": 73812,
+        "total_paid": 2657232,
+        "overpay": 667232,
+        "gesv_actual": 21.8,
+        "gesv_declared": 21.8
+      },
+      "hidden_fees": [
+        {
+          "name": "Комиссия за зачисление займа на счет 0,5%",
+          "amount": 10000,
+          "clause": "4.1"
+        },
+        {
+          "name": "Комиссия за ведение счета 500 тг в месяц",
+          "amount": 18000,
+          "clause": "4.2"
+        }
+      ],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "Комиссия за зачисление займа на банковский счет запрещена",
+          "risk": "high",
+          "clause": "4.1",
+          "law_ref": "ст. 53 п. 8 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        },
+        {
+          "text": "Комиссия за ведение банковского счета, связанного с займом, запрещена",
+          "risk": "high",
+          "clause": "4.2",
+          "law_ref": "ст. 53 п. 8 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "F",
+      "note": "Казахский, запрещенные комиссии"
+    },
+    {
+      "id": "H-04",
+      "file": "holdout/contracts/h04.md",
+      "language": "ru",
+      "summary": {
+        "amount": 900000,
+        "received": 900000,
+        "term_months": 18,
+        "rate": 23.0,
+        "monthly_payment": 59593,
+        "total_paid": 1072674,
+        "overpay": 172674,
+        "gesv_actual": 25.6,
+        "gesv_declared": 25.6
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "При реструктуризации на капитализированные просроченное вознаграждение и неустойку начисляется вознаграждение - это запрещено",
+          "risk": "high",
+          "clause": "7.2",
+          "law_ref": "ст. 58 п. 23 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        },
+        {
+          "text": "Неустойка гасится раньше основного долга и вознаграждения; закон устанавливает иную очередность: сначала просроченный основной долг, затем вознаграждение, затем неустойка",
+          "risk": "high",
+          "clause": "8.1",
+          "law_ref": "ст. 58 п. 20 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "F",
+      "note": "Капитализация и очередность погашения"
+    },
+    {
+      "id": "H-05",
+      "file": "holdout/contracts/h05.md",
+      "language": "ru",
+      "summary": {
+        "amount": 1500000,
+        "received": 1500000,
+        "term_months": 24,
+        "rate": 21.0,
+        "monthly_payment": 77078,
+        "total_paid": 1849872,
+        "overpay": 349872,
+        "gesv_actual": 23.1,
+        "gesv_declared": 23.1
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "При досрочном погашении придется заплатить вознаграждение за весь срок займа; по закону вознаграждение начисляется только за фактические дни пользования займом",
+          "risk": "high",
+          "clause": "5.2",
+          "law_ref": "ст. 57 п. 2 пп. 5 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "D",
+      "note": "Проценты за весь срок при досрочке"
+    },
+    {
+      "id": "H-06",
+      "file": "holdout/contracts/h06.md",
+      "language": "ru",
+      "summary": {
+        "amount": 1800000,
+        "received": 1800000,
+        "term_months": 36,
+        "rate": 20.0,
+        "monthly_payment": 66894,
+        "total_paid": 2408184,
+        "overpay": 608184,
+        "gesv_actual": 21.9,
+        "gesv_declared": 21.9
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "Выдача займа обусловлена обязательным страхованием жизни и здоровья - так делать нельзя",
+          "risk": "high",
+          "clause": "1.5, 4.2",
+          "law_ref": "ст. 58 п. 24 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        },
+        {
+          "text": "Банк может в одностороннем порядке повысить ставку при отказе от страховки; повышать фиксированную ставку и ухудшать условия в одностороннем порядке запрещено",
+          "risk": "high",
+          "clause": "7.1",
+          "law_ref": "ст. 53 п. 9, ст. 57 п. 4 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "F",
+      "note": "Навязанная страховка"
+    },
+    {
+      "id": "H-07",
+      "file": "holdout/contracts/h07_kz.md",
+      "language": "kk",
+      "summary": {
+        "amount": 4000000,
+        "received": 3980000,
+        "term_months": 60,
+        "rate": 18.0,
+        "monthly_payment": 101574,
+        "total_paid": 6094440,
+        "overpay": 2114440,
+        "gesv_actual": 19.8,
+        "gesv_declared": 19.8
+      },
+      "hidden_fees": [
+        {
+          "name": "Комиссия за организацию 0,5%",
+          "amount": 20000,
+          "clause": "4.1"
+        }
+      ],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "Комиссия 0,5% законна, но до подписания банк обязан предложить вариант без комиссий",
+          "risk": "low",
+          "clause": "4.1",
+          "law_ref": "ст. 53 п. 6 Закона № 258-VIII",
+          "violation": false,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "B",
+      "note": "Казахский, почти чистый"
+    },
+    {
+      "id": "H-08",
+      "file": "holdout/contracts/h08.md",
+      "language": "ru",
+      "summary": {
+        "amount": 700000,
+        "received": 700000,
+        "term_months": 12,
+        "rate": 25.0,
+        "monthly_payment": 66531,
+        "total_paid": 798372,
+        "overpay": 98372,
+        "gesv_actual": 28.1,
+        "gesv_declared": 28.1
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "Требовать вознаграждение и неустойку, начисленные после 90 дней просрочки подряд, по потребительскому займу запрещено",
+          "risk": "high",
+          "clause": "6.2",
+          "law_ref": "ст. 58 п. 19 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        },
+        {
+          "text": "Банк обязан уведомить о просрочке не позднее 10 календарных дней, а не 30",
+          "risk": "high",
+          "clause": "6.3",
+          "law_ref": "ст. 61 п. 1 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "F",
+      "note": "Начисления после 90 дней и срок уведомления"
+    },
+    {
+      "id": "H-09",
+      "file": "holdout/contracts/h09.md",
+      "language": "ru",
+      "summary": {
+        "amount": 600000,
+        "received": 600000,
+        "term_months": 12,
+        "rate": 40.0,
+        "monthly_payment": 61483,
+        "total_paid": 737796,
+        "overpay": 137796,
+        "gesv_actual": 48.2,
+        "gesv_declared": 48.2
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "ГЭСВ 48,2% превышает предельный размер 46% для беззалоговых займов, даже без комиссий",
+          "risk": "high",
+          "clause": "2.2",
+          "law_ref": "ст. 53 п. 5 Закона № 258-VIII; совместное постановление АРРФР № 84 и НБ РК № 51, п. 1",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "D",
+      "note": "Потолок ГЭСВ при честном раскрытии"
+    },
+    {
+      "id": "H-10",
+      "file": "holdout/contracts/h10.md",
+      "language": "ru",
+      "summary": {
+        "amount": 3000000,
+        "received": 3000000,
+        "term_months": 36,
+        "rate": 33.0,
+        "monthly_payment": 132334,
+        "total_paid": 4764024,
+        "overpay": 1764024,
+        "gesv_actual": 38.5,
+        "gesv_declared": 38.5
+      },
+      "hidden_fees": [],
+      "penalties": [
+        {
+          "name": "Неустойка за просрочку",
+          "amount": null,
+          "clause": "6.1"
+        }
+      ],
+      "red_flags": [
+        {
+          "text": "Заем обеспечен залогом, а ГЭСВ 38,5% выше предельных 35% для займов с залогом",
+          "risk": "high",
+          "clause": "1.5, 2.2",
+          "law_ref": "ст. 53 п. 5 Закона № 258-VIII; совместное постановление АРРФР № 84 и НБ РК № 51, п. 1",
+          "violation": true,
+          "needs_legal_check": false
+        },
+        {
+          "text": "Банк ограничивает выбор оценщика залога; закон это запрещает",
+          "risk": "high",
+          "clause": "1.6",
+          "law_ref": "ст. 57 п. 3 Закона № 258-VIII",
+          "violation": true,
+          "needs_legal_check": false
+        }
+      ],
+      "grade": "F",
+      "note": "Залоговый заем: потолок 35% и выбор оценщика"
+    }
+  ]
+}
