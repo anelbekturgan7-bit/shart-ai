@@ -89,7 +89,16 @@ def _clean(name: str) -> str:
 
 async def main():
     token = _clean("TELEGRAM_BOT_TOKEN")
-    _clean("ANTHROPIC_API_KEY")
+    key = _clean("ANTHROPIC_API_KEY")
+    # Диагностика без раскрытия секретов
+    left, _, right = token.partition(":")
+    if not (left.isdigit() and len(right) >= 30):
+        hint = "похоже на ключ Claude, секреты перепутаны" if token.startswith("sk-ant") else (
+            "содержит лишний текст, нужен только сам токен вида 123456789:AA..." if "=" in token or "token" in token.lower() else
+            "должен иметь вид 123456789:AA... (цифры, двоеточие, затем около 35 символов)")
+        raise SystemExit(f"TELEGRAM_BOT_TOKEN неверный ({len(token)} символов): {hint}")
+    if not key.startswith("sk-ant-"):
+        raise SystemExit("ANTHROPIC_API_KEY неверный: ключ должен начинаться с sk-ant-")
     bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
     me = await bot.get_me()
     logging.info("Бот @%s запущен", me.username)
