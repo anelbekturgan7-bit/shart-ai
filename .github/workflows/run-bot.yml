@@ -29,4 +29,8 @@ jobs:
           fi
           M=$(( ${{ github.event.inputs.minutes }} > 120 ? 120 : ${{ github.event.inputs.minutes }} ))
           echo "Бот работает $M минут"
-          timeout "${M}m" python bot/main.py || true
+          set +e
+          timeout "${M}m" python bot/main.py
+          rc=$?
+          if [ $rc -eq 124 ]; then echo "Время вышло, бот остановлен"; exit 0; fi
+          exit $rc

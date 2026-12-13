@@ -80,8 +80,19 @@ async def other(message: Message):
     await message.answer("Отправьте договор займа PDF-файлом или фото страницы.")
 
 
+def _clean(name: str) -> str:
+    """Убирает случайные пробелы и переносы строк, которые попадают при копировании ключа с телефона."""
+    value = "".join(os.environ.get(name, "").split())
+    os.environ[name] = value
+    return value
+
+
 async def main():
-    bot = Bot(os.environ["TELEGRAM_BOT_TOKEN"], default=DefaultBotProperties(parse_mode="HTML"))
+    token = _clean("TELEGRAM_BOT_TOKEN")
+    _clean("ANTHROPIC_API_KEY")
+    bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
+    me = await bot.get_me()
+    logging.info("Бот @%s запущен", me.username)
     await dp.start_polling(bot)
 
 
