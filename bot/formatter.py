@@ -5,6 +5,16 @@ from html import escape
 T = {
     "ru": {
         "title": "Разбор договора",
+        "cost_h": "Сколько на самом деле стоит этот кредит",
+        "k_over": "Переплата",
+        "k_over_d": "вернете {tot} за {rec}",
+        "k_rate": "Реальная ставка (ГЭСВ)",
+        "k_rate_low": "в договоре указано {d} - занижено",
+        "k_rate_ok": "совпадает с договором",
+        "k_hidden": "Скрытые платежи",
+        "k_hidden_d": "{n} на сумму {s}",
+        "details": "Условия",
+        "more": "Что еще важно знать",
         "grade": "Оценка договора",
         "amount": "Сумма займа",
         "received": "Вы получите на руки",
@@ -19,7 +29,7 @@ T = {
         "sum_fix": "Пунктов, о которых важно знать до подписания: {n}.",
         "monthly": "Ежемесячный платеж",
         "overpay": "Переплата",
-        "fees": "Дополнительные платежи",
+        "fees": "Из чего состоят скрытые платежи",
         "penalties": "Штрафы (только если платить не вовремя или досрочно)",
         "flags": "На что обратить внимание",
         "violation": "расходится с законом",
@@ -33,6 +43,16 @@ T = {
     },
     "kk": {
         "title": "Шартты талдау",
+        "cost_h": "Бұл кредит шын мәнінде қаншаға түседі",
+        "k_over": "Артық төлем",
+        "k_over_d": "{rec} алып, {tot} қайтарасыз",
+        "k_rate": "Нақты мөлшерлеме (СЖТМ)",
+        "k_rate_low": "шартта {d} деп көрсетілген - кемітілген",
+        "k_rate_ok": "шартпен сәйкес",
+        "k_hidden": "Жасырын төлемдер",
+        "k_hidden_d": "{n}, сомасы {s}",
+        "details": "Шарттары",
+        "more": "Тағы білу маңызды",
         "grade": "Шарттың бағасы",
         "amount": "Қарыз сомасы",
         "received": "Қолыңызға тиетін сома",
@@ -47,7 +67,7 @@ T = {
         "sum_fix": "Қол қоймас бұрын білу маңызды тармақтар: {n}.",
         "monthly": "Ай сайынғы төлем",
         "overpay": "Артық төлем",
-        "fees": "Қосымша төлемдер",
+        "fees": "Жасырын төлемдер неден тұрады",
         "penalties": "Айыппұлдар (тек төлемді кешіктірсеңіз немесе мерзімінен бұрын өтесеңіз)",
         "flags": "Назар аударыңыз",
         "violation": "заңмен сәйкес емес",
@@ -88,38 +108,48 @@ def format_report(r: dict) -> list[str]:
     s = r.get("summary", {})
     grade = r.get("grade", "?")
 
-    flags_n = len(r.get("red_flags") or [])
+    flags = r.get("red_flags") or []
+    fees = r.get("hidden_fees") or []
     gesv = s.get("gesv_calculated") or s.get("gesv_declared")
-    gesv_line = f"{t['gesv']}: <b>{_pct(gesv)}</b> {t['per_year']}"
     d = s.get("gesv_declared")
-    if d is not None and gesv is not None and gesv - d > 1:
-        gesv_line += f" ({t['gesv_low'].format(d=_pct(d))})"
+    rate_note = ""
+    if d is not None and gesv is not None:
+        rate_note = t["k_rate_low"].format(d=_pct(d)) if gesv - d > 1 else t["k_rate_ok"]
+    rec = s.get("received")
+    over = s.get("overpay")
+    tot = (rec or 0) + (over or 0) if rec is not None and over is not None else None
+    fee_sum = sum((x.get("amount") or 0) for x in fees)
 
     head = [
         f"<b>📄 {t['title']}</b>",
         "",
-        f"<b>{t['sum_ok'] if not flags_n else t['sum_fix'].format(n=flags_n)}</b>",
-        t['summary'].format(o=_money(s.get('overpay'))),
-        f"{t['grade']}: {t['grades'].get(grade, '')}",
+        f"<b>{t['cost_h']}</b>",
         "",
+        f"💰 {t['k_over']}: <b>{_money(over)}</b>",
+        (f"   {t['k_over_d'].format(tot=_money(tot), rec=_money(rec))}" if tot is not None else None),
+        f"📈 {t['k_rate']}: <b>{_pct(gesv)}</b> {t['per_year']}",
+        (f"   {rate_note}" if rate_note else None),
+        f"🔍 {t['k_hidden']}: <b>{t['k_hidden_d'].format(n=len(fees), s=_money(fee_sum)) if fees else t['none']}</b>",
+        "",
+        f"<b>{t['details']}</b>",
         f"{t['amount']}: {_money(s.get('amount'))}",
-        f"{t['received']}: {_money(s.get('received'))}",
+        f"{t['received']}: {_money(rec)}",
         f"{t['term']}: {s.get('term_months', '-')} {t['months']}",
         f"{t['monthly']}: {_money(s.get('monthly_payment'))}",
-        gesv_line,
     ]
+    head = [h for h in head if h is not None]
 
-    body = ["", f"<b>💸 {t['fees']}</b>"]
-    fees = r.get("hidden_fees") or []
-    body += [f"• {escape(f['name'])} - {_money(f.get('amount'))} ({_cl(t, f.get('clause'))})" for f in fees] or [t["none"]]
+    body = []
+    if fees:
+        body += ["", f"<b>💸 {t['fees']}</b>"]
+        body += [f"• {escape(f['name'])} - {_money(f.get('amount'))} ({_cl(t, f.get('clause'))})" for f in fees]
 
     pens = r.get("penalties") or []
     if pens:
         body += ["", f"<b>📌 {t['penalties']}</b>"]
         body += [f"• {escape(p['name'])} ({_cl(t, p.get('clause'))})" for p in pens]
 
-    body += ["", f"<b>🔍 {t['flags']}</b>"]
-    flags = r.get("red_flags") or []
+    body += ["", f"<b>⚖️ {t['more']}</b>"]
     if not flags:
         body.append(t["none"])
     for f in flags:
