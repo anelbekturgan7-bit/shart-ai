@@ -3,3 +3,4 @@ bot/.env
 __pycache__/
 *.pyc
 .venv/
+bot.log

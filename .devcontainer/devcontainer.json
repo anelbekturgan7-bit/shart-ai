@@ -2,6 +2,7 @@
   "name": "Shart AI bot",
   "image": "mcr.microsoft.com/devcontainers/python:3.11",
   "postCreateCommand": "pip install -r bot/requirements.txt",
+  "postStartCommand": "nohup python bot/main.py > bot.log 2>&1 &",
   "secrets": {
     "TELEGRAM_BOT_TOKEN": {"description": "Токен бота от @BotFather"},
     "ANTHROPIC_API_KEY": {"description": "Ключ Claude API (sk-ant-...)"}
