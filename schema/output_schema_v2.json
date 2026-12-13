@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shart AI loan agreement analysis (v2)",
+  "type": "object",
+  "required": [
+    "contract_id",
+    "language",
+    "summary",
+    "hidden_fees",
+    "penalties",
+    "red_flags",
+    "grade",
+    "actions",
+    "disclaimer"
+  ],
+  "properties": {
+    "language": {
+      "type": "string",
+      "enum": [
+        "ru",
+        "kk"
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "amount",
+        "received",
+        "term_months",
+        "rate",
+        "rate_type",
+        "gesv_declared",
+        "monthly_payment",
+        "total_paid",
+        "overpay",
+        "overpay_formula",
+        "gesv_calculated"
+      ],
+      "properties": {
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Сумма займа, тенге"
+        },
+        "received": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Сумма на руки, тенге"
+        },
+        "term_months": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Номинальная ставка, % годовых"
+        },
+        "rate_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "fixed",
+            "floating",
+            null
+          ]
+        },
+        "gesv_declared": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "ГЭСВ из договора, %"
+        },
+        "monthly_payment": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Полный ежемесячный платеж с комиссиями, тенге"
+        },
+        "total_paid": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "overpay": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "overpay_formula": {
+          "type": "string"
+        },
+        "gesv_calculated": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "ГЭСВ, пересчитанная с учетом всех комиссий, %"
+        }
+      }
+    },
+    "hidden_fees": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "amount",
+          "clause",
+          "explanation"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "clause": {
+            "type": "string",
+            "description": "Пункт договора"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "red_flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text",
+          "risk",
+          "clause",
+          "violation",
+          "law_ref",
+          "quote"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Объяснение простыми словами"
+          },
+          "risk": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "clause": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string",
+            "description": "Короткая цитата из договора"
+          },
+          "violation": {
+            "type": "boolean"
+          },
+          "law_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Статья и пункт из legal_base или 'норма в базе не найдена, требует проверки'"
+          }
+        }
+      }
+    },
+    "grade": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "F"
+      ]
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "disclaimer": {
+      "type": "string"
+    },
+    "contract_id": {
+      "type": "string",
+      "description": "Номер договора, например TEST-001"
+    },
+    "penalties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "amount",
+          "clause",
+          "explanation"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "clause": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
