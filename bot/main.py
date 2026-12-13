@@ -91,6 +91,7 @@ def _clean(name: str) -> str:
 async def main():
     token = _clean("TELEGRAM_BOT_TOKEN")
     key = _clean("ANTHROPIC_API_KEY")
+    gkey = _clean("GEMINI_API_KEY")
     # Диагностика без раскрытия секретов
     left, _, right = token.partition(":")
     if not (left.isdigit() and len(right) >= 30):
@@ -98,8 +99,15 @@ async def main():
             "содержит лишний текст, нужен только сам токен вида 123456789:AA..." if "=" in token or "token" in token.lower() else
             "должен иметь вид 123456789:AA... (цифры, двоеточие, затем около 35 символов)")
         raise SystemExit(f"TELEGRAM_BOT_TOKEN неверный ({len(token)} символов): {hint}")
-    if not key.startswith("sk-ant-"):
+    from analyzer import provider
+    if provider() == "gemini":
+        if not gkey.startswith("AIza"):
+            raise SystemExit("GEMINI_API_KEY неверный: ключ Google AI Studio начинается с AIza")
+        logging.info("Модель: Gemini (бесплатный уровень)")
+    elif not key.startswith("sk-ant-"):
         raise SystemExit("ANTHROPIC_API_KEY неверный: ключ должен начинаться с sk-ant-")
+    else:
+        logging.info("Модель: Claude")
     bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
     await bot.set_my_commands([
         BotCommand(command="start", description="Начать: как отправить договор"),

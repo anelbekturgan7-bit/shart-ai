@@ -6,6 +6,9 @@ on:
       prompt:
         description: "Версия промпта (v2, v3)"
         default: "v3"
+      model:
+        description: "Модель: gemini (бесплатно) или claude (платно)"
+        default: "gemini"
       repeats:
         description: "Сколько раз прогнать (1-3)"
         default: "3"
@@ -34,6 +37,8 @@ jobs:
         if: steps.gate.outputs.go == '1'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_PROVIDER: ${{ github.event.inputs.model }}
           PROMPT_VERSION: ${{ github.event.inputs.prompt }}
         run: python evals/run_api_eval.py out
       - name: Метрики - TEST

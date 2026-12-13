@@ -7,6 +7,10 @@ on:
         description: "Сколько минут боту работать (не больше 120)"
         required: true
         default: "60"
+      model:
+        description: "Модель: gemini (бесплатно) или claude (платно)"
+        required: true
+        default: "gemini"
 
 jobs:
   bot:
@@ -23,10 +27,14 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_PROVIDER: ${{ github.event.inputs.model }}
         run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "Не найдены секреты TELEGRAM_BOT_TOKEN и ANTHROPIC_API_KEY (Settings -> Secrets and variables -> Actions)"; exit 1
-          fi
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "Нет секрета TELEGRAM_BOT_TOKEN"; exit 1; fi
+          if [ "$LLM_PROVIDER" = "gemini" ] && [ -z "$GEMINI_API_KEY" ]; then
+            echo "Нет секрета GEMINI_API_KEY (Settings -> Secrets and variables -> Actions)"; exit 1; fi
+          if [ "$LLM_PROVIDER" = "claude" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "Нет секрета ANTHROPIC_API_KEY"; exit 1; fi
           M=$(( ${{ github.event.inputs.minutes }} > 120 ? 120 : ${{ github.event.inputs.minutes }} ))
           echo "Бот работает $M минут"
           set +e

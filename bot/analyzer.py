@@ -1,9 +1,15 @@
-"""Разбор договора через Claude API: промпт v2 + правовая база + схема ответа."""
+"""Разбор договора: промпт + правовая база + схема ответа.
+
+Провайдер выбирается переменной LLM_PROVIDER: "claude" (платный Claude API) или "gemini"
+(бесплатный уровень Google Gemini API). Если LLM_PROVIDER не задан: gemini, когда есть
+GEMINI_API_KEY, иначе claude.
+"""
 import base64
 import logging
 import json
 import os
-os.environ["ANTHROPIC_API_KEY"] = "".join(os.environ.get("ANTHROPIC_API_KEY", "").split())
+for _k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
+    os.environ[_k] = "".join(os.environ.get(_k, "").split())
 import re
 from pathlib import Path
 
@@ -66,7 +72,56 @@ async def analyze(file_bytes: bytes, media_type: str) -> dict:
     return await _ask([source_block])
 
 
+def provider() -> str:
+    p = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    if p in ("claude", "gemini"):
+        return p
+    return "gemini" if os.environ.get("GEMINI_API_KEY") else "claude"
+
+
 async def _ask(content_blocks: list) -> dict:
+    if provider() == "gemini":
+        return await _ask_gemini(content_blocks)
+    return await _ask_claude(content_blocks)
+
+
+async def _ask_gemini(content_blocks: list) -> dict:
+    from google import genai
+    from google.genai import types
+
+    parts = []
+    for b in content_blocks:
+        if b["type"] == "text":
+            parts.append(types.Part.from_text(text=b["text"]))
+        else:
+            src = b["source"]
+            parts.append(types.Part.from_bytes(data=base64.b64decode(src["data"]), mime_type=src["media_type"]))
+    parts.append(types.Part.from_text(text=USER_INSTRUCTION))
+
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    resp = await client.aio.models.generate_content(
+        model=model,
+        contents=[types.Content(role="user", parts=parts)],
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_BLOCKS[0]["text"],
+            response_mime_type="application/json",
+            max_output_tokens=16000,
+            temperature=0.2,
+        ),
+    )
+    text = resp.text or ""
+    um = resp.usage_metadata
+    logging.info("Gemini %s: input_tokens=%s, output_tokens=%s", model,
+                 getattr(um, "prompt_token_count", None), getattr(um, "candidates_token_count", None))
+    try:
+        return _parse_json(text)
+    except (json.JSONDecodeError, AnalysisError) as e:
+        logging.error("Gemini: не удалось разобрать JSON. Начало: %s ... Конец: %s", text[:300], text[-300:])
+        raise AnalysisError(f"Не удалось разобрать ответ модели: {e}") from e
+
+
+async def _ask_claude(content_blocks: list) -> dict:
     resp = await _client().messages.create(
         model=os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5"),
         max_tokens=16000,
