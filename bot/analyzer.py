@@ -1,0 +1,69 @@
+"""Разбор договора через Claude API: промпт v2 + правовая база + схема ответа."""
+import base64
+import json
+import os
+import re
+from pathlib import Path
+
+from anthropic import AsyncAnthropic
+
+ROOT = Path(__file__).resolve().parent.parent
+SYSTEM_PROMPT = (ROOT / "prompts" / "system_prompt_v2.md").read_text(encoding="utf-8")
+LEGAL_BASE = (ROOT / "legal_base_kk.md").read_text(encoding="utf-8")
+SCHEMA = (ROOT / "schema" / "output_schema_v2.json").read_text(encoding="utf-8")
+
+# Большой неизменный блок (промпт + закон + схема) помечен для кэширования:
+# при повторных запросах он не оплачивается заново по полной цене.
+SYSTEM_BLOCKS = [
+    {
+        "type": "text",
+        "text": f"{SYSTEM_PROMPT}\n\n<legal_base>\n{LEGAL_BASE}\n</legal_base>\n\n<output_schema>\n{SCHEMA}\n</output_schema>",
+        "cache_control": {"type": "ephemeral"},
+    }
+]
+
+USER_INSTRUCTION = (
+    "Разбери этот договор банковского займа по системному промпту. "
+    "Если номер договора не указан, поставь в contract_id значение \"user\". "
+    "Если документ не является договором займа, верни JSON с пустыми списками, grade \"A\" "
+    "и одним пунктом в actions: «Это не похоже на договор займа». "
+    "Верни только JSON."
+)
+
+
+class AnalysisError(Exception):
+    pass
+
+
+def _client() -> AsyncAnthropic:
+    return AsyncAnthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+
+
+def _parse_json(text: str) -> dict:
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise AnalysisError("Модель не вернула JSON")
+    return json.loads(text[start : end + 1])
+
+
+async def analyze(file_bytes: bytes, media_type: str) -> dict:
+    """media_type: application/pdf, image/jpeg или image/png."""
+    data = base64.standard_b64encode(file_bytes).decode()
+    if media_type == "application/pdf":
+        source_block = {"type": "document", "source": {"type": "base64", "media_type": media_type, "data": data}}
+    else:
+        source_block = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
+
+    resp = await _client().messages.create(
+        model=os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5"),
+        max_tokens=4096,
+        system=SYSTEM_BLOCKS,
+        messages=[{"role": "user", "content": [source_block, {"type": "text", "text": USER_INSTRUCTION}]}],
+    )
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    try:
+        return _parse_json(text)
+    except (json.JSONDecodeError, AnalysisError) as e:
+        raise AnalysisError(f"Не удалось разобрать ответ модели: {e}") from e

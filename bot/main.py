@@ -1,0 +1,89 @@
+"""Shart AI Telegram-бот. Запуск: python bot/main.py (из корня репозитория)."""
+import asyncio
+import logging
+import os
+from pathlib import Path
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
+from aiogram.filters import CommandStart
+from aiogram.types import Message
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
+from analyzer import AnalysisError, analyze  # noqa: E402
+from formatter import format_report  # noqa: E402
+
+logging.basicConfig(level=logging.INFO)
+dp = Dispatcher()
+
+MAX_BYTES = 20 * 1024 * 1024  # Telegram отдает ботам файлы до 20 МБ
+
+START_TEXT = (
+    "<b>Shart AI</b> - разбор кредитного договора за минуту.\n\n"
+    "Отправьте договор займа PDF-файлом или фото страницы. Я покажу переплату, скрытые платежи, "
+    "условия, которые противоречат закону РК, и что с этим делать.\n\n"
+    "🔒 Перед отправкой закройте ФИО, ИИН, адрес и номера счетов: для разбора они не нужны.\n\n"
+    "<b>Shart AI</b> - кредит шартын бір минутта талдау. Шартты PDF немесе фото түрінде жіберіңіз.\n\n"
+    "<i>Это не юридическая консультация. / Бұл заңгерлік кеңес емес.</i>"
+)
+
+
+@dp.message(CommandStart())
+async def start(message: Message):
+    await message.answer(START_TEXT)
+
+
+async def _run(message: Message, bot: Bot, file_id: str, size: int, media_type: str):
+    if size and size > MAX_BYTES:
+        await message.answer("Файл больше 20 МБ. Отправьте PDF поменьше или фото отдельных страниц.")
+        return
+    wait = await message.answer("⏳ Читаю договор, это займет около минуты...")
+    try:
+        buf = await bot.download(file_id)
+        report = await analyze(buf.read(), media_type)
+        for part in format_report(report):
+            await message.answer(part)
+    except AnalysisError:
+        logging.exception("analysis failed")
+        await message.answer("Не получилось разобрать договор. Попробуйте отправить PDF или более четкое фото.")
+    except Exception:
+        logging.exception("unexpected error")
+        await message.answer("Произошла ошибка. Попробуйте еще раз чуть позже.")
+    finally:
+        await wait.delete()
+
+
+@dp.message(F.document)
+async def on_document(message: Message, bot: Bot):
+    doc = message.document
+    mime = doc.mime_type or ""
+    if mime == "application/pdf":
+        media_type = "application/pdf"
+    elif mime in ("image/jpeg", "image/png"):
+        media_type = mime
+    else:
+        await message.answer("Пока я читаю только PDF и фото (JPG, PNG).")
+        return
+    await _run(message, bot, doc.file_id, doc.file_size, media_type)
+
+
+@dp.message(F.photo)
+async def on_photo(message: Message, bot: Bot):
+    photo = message.photo[-1]  # самое большое разрешение
+    await _run(message, bot, photo.file_id, photo.file_size, "image/jpeg")
+
+
+@dp.message()
+async def other(message: Message):
+    await message.answer("Отправьте договор займа PDF-файлом или фото страницы.")
+
+
+async def main():
+    bot = Bot(os.environ["TELEGRAM_BOT_TOKEN"], default=DefaultBotProperties(parse_mode="HTML"))
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
