@@ -3,9 +3,11 @@
 Метод «лавина»: свободные деньги выгоднее всего вносить в кредит с самой высокой ставкой.
 Экономия считается симуляцией аннуитетного графика: остаток, ставка, ежемесячный платеж.
 """
+import datetime as dt
+import logging
 import re
 
-from aiogram import Dispatcher, F
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -13,7 +15,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 
 class Multi(StatesGroup):
-    loans = State()
+    loans = State()  # ждем файлы/фото договоров или строки вручную
     amount = State()
 
 
@@ -22,11 +24,17 @@ T = {
         "button": "💳 У меня несколько кредитов - куда гасить?",
         "ask_loans": (
             "<b>Куда выгоднее внести деньги досрочно</b>\n\n"
-            "Напишите каждый кредит с новой строки: <b>название / остаток долга / ставка % / платеж в месяц</b>.\n\n"
-            "Например:\n<code>Kaspi / 450000 / 26 / 30000\nHalyk / 1200000 / 19 / 52000\nBCC / 300000 / 31 / 18000</code>\n\n"
-            "Ставку лучше брать реальную (ГЭСВ) из договора или приложения банка. Остаток и платеж есть в приложении банка.\n"
-            "Отменить: /cancel"
+            "📄 Загрузите фото или PDF договоров по каждому кредиту - по одному. "
+            "Подойдет и скриншот кредита из приложения банка: там видно остаток.\n\n"
+            "Когда добавите все кредиты, нажмите «Готово».\n\n"
+            "<i>Можно и написать вручную: название / остаток / ставка % / платеж.</i>"
         ),
+        "reading": "⏳ Читаю, это займет несколько секунд...",
+        "added": "✅ Добавила: <b>{n}</b> - остаток {b}{est}, ставка {r}, платеж {p}.\nКредитов: {k}. Пришлите следующий или нажмите «Готово».",
+        "est": " (примерно, по графику)",
+        "cant": "Не нашла в документе ставку или платеж. Напишите этот кредит вручную: название / остаток / ставка % / платеж.",
+        "done": "✅ Готово",
+        "cancel_b": "Отменить",
         "bad_line": "Не поняла строку: «{l}». Формат: название / остаток / ставка % / платеж. Попробуйте еще раз.",
         "need_two": "Нужно хотя бы 2 кредита, чтобы было из чего выбирать. Добавьте еще один.",
         "ask_amount": "Сколько вы можете внести досрочно сейчас? Напишите сумму в тенге, например <code>100000</code>.",
@@ -52,11 +60,17 @@ T = {
         "button": "💳 Менде бірнеше кредит бар - қайсысын өтеу керек?",
         "ask_loans": (
             "<b>Ақшаны мерзімінен бұрын қай кредитке салған тиімді</b>\n\n"
-            "Әр кредитті жаңа жолдан жазыңыз: <b>атауы / қарыз қалдығы / мөлшерлеме % / айлық төлем</b>.\n\n"
-            "Мысалы:\n<code>Kaspi / 450000 / 26 / 30000\nHalyk / 1200000 / 19 / 52000</code>\n\n"
-            "Мөлшерлемені шарттан немесе банк қосымшасынан нақты (СЖТМ) алған дұрыс.\n"
-            "Болдырмау: /cancel"
+            "📄 Әр кредит бойынша шарттың фотосын немесе PDF-ін бір-бірден жүктеңіз. "
+            "Банк қосымшасындағы кредит скриншоты да жарайды.\n\n"
+            "Барлығын қосқан соң «Дайын» батырмасын басыңыз.\n\n"
+            "<i>Қолмен де жазуға болады: атауы / қалдық / мөлшерлеме % / төлем.</i>"
         ),
+        "reading": "⏳ Оқып жатырмын, бірнеше секунд...",
+        "added": "✅ Қосылды: <b>{n}</b> - қалдық {b}{est}, мөлшерлеме {r}, төлем {p}.\nКредиттер: {k}. Келесісін жіберіңіз немесе «Дайын» басыңыз.",
+        "est": " (шамамен, кесте бойынша)",
+        "cant": "Құжаттан мөлшерлемені немесе төлемді таппадым. Бұл кредитті қолмен жазыңыз: атауы / қалдық / мөлшерлеме % / төлем.",
+        "done": "✅ Дайын",
+        "cancel_b": "Болдырмау",
         "bad_line": "Жолды түсінбедім: «{l}». Формат: атауы / қалдық / мөлшерлеме % / төлем. Қайта көріңіз.",
         "need_two": "Таңдау үшін кемінде 2 кредит керек. Тағы біреуін қосыңыз.",
         "ask_amount": "Қазір мерзімінен бұрын қанша сала аласыз? Соманы теңгемен жазыңыз, мысалы <code>100000</code>.",
@@ -156,7 +170,7 @@ def simulate(loans: list, lumps: dict, max_months: int = 600):
     """Все кредиты вместе. Когда кредит закрыт, его платеж идет в кредит с самой высокой ставкой.
     Возвращает (проценты всего, месяцев до полного закрытия) или None."""
     bal = {l["name"]: max(0.0, l["balance"] - lumps.get(l["name"], 0.0)) for l in loans}
-    rate = {l["name"]: l["rate"] / 100 / 12 for l in loans}
+    rate = {l["name"]: l.get("nom", l["rate"]) / 100 / 12 for l in loans}
     pay = {l["name"]: l["payment"] for l in loans}
     order = [l["name"] for l in sorted(loans, key=lambda l: l["rate"], reverse=True)]
     if any(bal[n] > 0 and pay[n] <= bal[n] * rate[n] for n in bal):
@@ -196,7 +210,7 @@ def plan(loans: list, amount: float):
 def render(loans: list, amount: float, lang: str) -> str:
     t = T[lang]
     out = [t["title"].format(x=_money(amount)), ""]
-    bad = [l for l in loans if payoff(l["balance"], l["rate"], l["payment"]) is None]
+    bad = [l for l in loans if payoff(l["balance"], l.get("nom", l["rate"]), l["payment"]) is None]
     if bad:
         return "\n".join(out + [t["no_cover"].format(n=l["name"], p=_money(l["payment"])) for l in bad])
     base = simulate(loans, {})
@@ -219,11 +233,65 @@ def render(loans: list, amount: float, lang: str) -> str:
     return "\n".join(out)
 
 
+def kb(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=T[lang]["done"], callback_data="multi_done"),
+        InlineKeyboardButton(text=T[lang]["cancel_b"], callback_data="multi_cancel"),
+    ]])
+
+
+def loan_from_extract(x: dict, today: dt.date | None = None):
+    """Параметры из договора/скриншота -> кредит. Остаток, если не показан, считается по графику."""
+    rate = x.get("gesv") or x.get("rate")  # для сравнения кредитов - реальная ставка
+    nom = x.get("rate") or rate              # для графика платежей - номинальная
+    amount, term, pay = x.get("amount"), x.get("term_months"), x.get("monthly_payment")
+    if not rate:
+        return None
+    r = nom / 100 / 12
+    if not pay and amount and term:
+        pay = amount * r / (1 - (1 + r) ** -term) if r else amount / term
+    if not pay:
+        return None
+    bal, est = x.get("balance_now"), False
+    if not bal and amount:
+        k = 0
+        try:
+            start = dt.date.fromisoformat(x["start_date"]) if x.get("start_date") else None
+            if start:
+                today = today or dt.date.today()
+                k = max(0, (today.year - start.year) * 12 + today.month - start.month)
+        except ValueError:
+            k = 0
+        bal = amount
+        for _ in range(k):
+            bal = bal * (1 + r) - pay
+            if bal <= 0:
+                return None  # кредит уже должен быть погашен
+        est = True
+    if not bal or bal <= 0:
+        return None
+    return {"name": (x.get("name") or "Кредит").strip()[:40], "balance": float(bal), "rate": float(rate),
+            "payment": float(pay), "estimated": est, "nom": float(nom)}
+
+
+async def _add(message: Message, state: FSMContext, loan: dict, lang: str):
+    data = await state.get_data()
+    loans = data.get("loans", [])
+    names = {l["name"] for l in loans}
+    if loan["name"] in names:
+        loan["name"] = f"{loan['name']} {len(loans) + 1}"
+    loans.append(loan)
+    await state.update_data(loans=loans)
+    t = T[lang]
+    await message.answer(t["added"].format(n=loan["name"], b=_money(loan["balance"]), est=t["est"] if loan.get("estimated") else "",
+                                           r=_pct(loan["rate"]), p=_money(loan["payment"]), k=len(loans)), reply_markup=kb(lang))
+
+
 def register(dp: Dispatcher):
     async def begin(message: Message, state: FSMContext, lang: str):
         await state.set_state(Multi.loans)
-        await state.update_data(lang=lang)
-        await message.answer(T[lang]["ask_loans"])
+        await state.update_data(lang=lang, loans=[])
+        await message.answer(T[lang]["ask_loans"], reply_markup=kb(lang))
 
     @dp.callback_query(F.data == "multi")
     async def on_button(cb: CallbackQuery, state: FSMContext):
@@ -240,19 +308,62 @@ def register(dp: Dispatcher):
         await state.clear()
         await message.answer(T[lang]["cancel"])
 
+    @dp.callback_query(F.data == "multi_cancel")
+    async def on_cancel_b(cb: CallbackQuery, state: FSMContext):
+        lang = (await state.get_data()).get("lang", lang_of(cb))
+        await state.clear()
+        await cb.answer()
+        await cb.message.answer(T[lang]["cancel"])
+
+    @dp.callback_query(F.data == "multi_done")
+    async def on_done(cb: CallbackQuery, state: FSMContext):
+        data = await state.get_data()
+        lang = data.get("lang", lang_of(cb))
+        await cb.answer()
+        if len(data.get("loans", [])) < 2:
+            await cb.message.answer(T[lang]["need_two"], reply_markup=kb(lang))
+            return
+        await state.set_state(Multi.amount)
+        await cb.message.answer(T[lang]["ask_amount"])
+
+    async def _from_file(message: Message, bot: Bot, state: FSMContext, file_id: str, media_type: str):
+        from analyzer import extract_loan
+        lang = (await state.get_data()).get("lang", "ru")
+        wait = await message.answer(T[lang]["reading"])
+        try:
+            buf = await bot.download(file_id)
+            loan = loan_from_extract(await extract_loan(buf.read(), media_type))
+        except Exception:
+            logging.exception("extract failed")
+            loan = None
+        finally:
+            await wait.delete()
+        if not loan:
+            await message.answer(T[lang]["cant"], reply_markup=kb(lang))
+            return
+        await _add(message, state, loan, lang)
+
+    @dp.message(Multi.loans, F.document)
+    async def on_doc(message: Message, bot: Bot, state: FSMContext):
+        mime = message.document.mime_type or ""
+        if mime not in ("application/pdf", "image/jpeg", "image/png"):
+            await message.answer("PDF / JPG / PNG")
+            return
+        await _from_file(message, bot, state, message.document.file_id, mime)
+
+    @dp.message(Multi.loans, F.photo)
+    async def on_photo(message: Message, bot: Bot, state: FSMContext):
+        await _from_file(message, bot, state, message.photo[-1].file_id, "image/jpeg")
+
     @dp.message(Multi.loans, F.text)
     async def on_loans(message: Message, state: FSMContext):
         lang = (await state.get_data()).get("lang", "ru")
         loans, bad = parse_loans(message.text)
         if bad:
-            await message.answer(T[lang]["bad_line"].format(l=bad[0][:80]))
+            await message.answer(T[lang]["bad_line"].format(l=bad[0][:80]), reply_markup=kb(lang))
             return
-        if len(loans) < 2:
-            await message.answer(T[lang]["need_two"])
-            return
-        await state.update_data(loans=loans)
-        await state.set_state(Multi.amount)
-        await message.answer(T[lang]["ask_amount"])
+        for l in loans:
+            await _add(message, state, l, lang)
 
     @dp.message(Multi.amount, F.text)
     async def on_amount(message: Message, state: FSMContext):

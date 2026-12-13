@@ -79,10 +79,30 @@ def provider() -> str:
     return "gemini" if os.environ.get("GEMINI_API_KEY") else "claude"
 
 
-async def _ask(content_blocks: list) -> dict:
+async def _ask(content_blocks: list, system=None, instruction=None) -> dict:
+    system = system or SYSTEM_BLOCKS
+    instruction = instruction or USER_INSTRUCTION
     if provider() == "gemini":
-        return await _ask_gemini(content_blocks)
-    return await _ask_claude(content_blocks)
+        return await _ask_gemini(content_blocks, system, instruction)
+    return await _ask_claude(content_blocks, system, instruction)
+
+
+EXTRACT_SYSTEM = [{"type": "text", "text": (
+    "Ты извлекаешь параметры кредита из договора займа или скриншота банковского приложения (Казахстан, RU/KZ). "
+    "Ничего не выдумывай: если значения нет в документе, ставь null. Верни только JSON:\n"
+    '{"name": "банк или название кредита", "balance_now": число или null (текущий остаток долга, если он показан), '
+    '"amount": число или null (сумма займа), "rate": число или null (номинальная ставка, % годовых), '
+    '"gesv": число или null (ГЭСВ, %), "term_months": целое или null, "monthly_payment": число или null, '
+    '"start_date": "YYYY-MM-DD" или null (дата договора или выдачи)}'
+)}]
+
+
+async def extract_loan(file_bytes: bytes, media_type: str) -> dict:
+    """Быстрое извлечение параметров кредита для режима «несколько кредитов»."""
+    data = base64.standard_b64encode(file_bytes).decode()
+    kind = "document" if media_type == "application/pdf" else "image"
+    block = {"type": kind, "source": {"type": "base64", "media_type": media_type, "data": data}}
+    return await _ask([block], system=EXTRACT_SYSTEM, instruction="Извлеки параметры кредита. Верни только JSON.")
 
 
 _GEMINI_MODEL = None
@@ -114,7 +134,7 @@ async def _gemini_model(client) -> str:
     return _GEMINI_MODEL
 
 
-async def _ask_gemini(content_blocks: list) -> dict:
+async def _ask_gemini(content_blocks: list, system=None, instruction=None) -> dict:
     from google import genai
     from google.genai import types
 
@@ -125,7 +145,7 @@ async def _ask_gemini(content_blocks: list) -> dict:
         else:
             src = b["source"]
             parts.append(types.Part.from_bytes(data=base64.b64decode(src["data"]), mime_type=src["media_type"]))
-    parts.append(types.Part.from_text(text=USER_INSTRUCTION))
+    parts.append(types.Part.from_text(text=instruction or USER_INSTRUCTION))
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     model = await _gemini_model(client)
@@ -136,7 +156,7 @@ async def _ask_gemini(content_blocks: list) -> dict:
                 model=model,
         contents=[types.Content(role="user", parts=parts)],
         config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_BLOCKS[0]["text"],
+            system_instruction=(system or SYSTEM_BLOCKS)[0]["text"],
             response_mime_type="application/json",
             max_output_tokens=16000,
             temperature=0.2,
@@ -160,12 +180,12 @@ async def _ask_gemini(content_blocks: list) -> dict:
         raise AnalysisError(f"Не удалось разобрать ответ модели: {e}") from e
 
 
-async def _ask_claude(content_blocks: list) -> dict:
+async def _ask_claude(content_blocks: list, system=None, instruction=None) -> dict:
     resp = await _client().messages.create(
         model=os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5"),
         max_tokens=16000,
-        system=SYSTEM_BLOCKS,
-        messages=[{"role": "user", "content": content_blocks + [{"type": "text", "text": USER_INSTRUCTION}]}],
+        system=system or SYSTEM_BLOCKS,
+        messages=[{"role": "user", "content": content_blocks + [{"type": "text", "text": instruction or USER_INSTRUCTION}]}],
     )
     text = "".join(b.text for b in resp.content if b.type == "text")
     logging.info("Claude: stop_reason=%s, output_tokens=%s, input_tokens=%s, cache_read=%s",
