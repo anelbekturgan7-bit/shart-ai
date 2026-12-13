@@ -1,3 +1,4 @@
+import re
 """Превращает JSON-разбор в сообщения Telegram (HTML) на русском или казахском."""
 from html import escape
 
@@ -64,7 +65,12 @@ def _money(x) -> str:
 
 
 def _cl(t: dict, clause) -> str:
-    c = escape(str(clause or ""))
+    raw = str(clause or "").strip()
+    # модель иногда сама пишет «п. 5.1» или «5.1-тармақ» - убираем, чтобы не было «п. п. 5.1»
+    raw = re.sub(r"^(пп?\.|пункты?|пункт)\s*", "", raw, flags=re.I)
+    raw = re.sub(r"\s*-?\s*тармақ(тар)?(ы)?$", "", raw, flags=re.I)
+    raw = re.sub(r"\((и|және)\s+(п\.\s*)?", r"(\1 ", raw)
+    c = escape(raw)
     return f"{c}-{t['clause']}" if t["clause"] == "тармақ" else f"{t['clause']} {c}"
 
 
