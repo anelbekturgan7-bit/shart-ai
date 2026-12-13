@@ -14,20 +14,22 @@ T = {
         "gesv": "Реальная стоимость кредита (ГЭСВ)",
         "per_year": "в год",
         "gesv_low": "в договоре указано {d} - это меньше реальной",
-        "summary": "Итог: вы вернете банку на {o} больше, чем получите. Нарушений закона: {v}.",
+        "summary": "Вы вернете банку на {o} больше, чем получите.",
+        "sum_ok": "Договор выглядит честным ✅",
+        "sum_fix": "Есть пункты, которые стоит обсудить с банком до подписания: {n}. Это обычная ситуация - банк может их поправить.",
         "monthly": "Ежемесячный платеж",
         "overpay": "Переплата",
-        "fees": "Скрытые платежи",
-        "penalties": "Штрафы (только если нарушить условия)",
-        "flags": "Красные флаги",
-        "violation": "нарушение закона",
-        "unfavorable": "невыгодное условие",
+        "fees": "Дополнительные платежи",
+        "penalties": "Штрафы (только если платить не вовремя или досрочно)",
+        "flags": "На что обратить внимание",
+        "violation": "расходится с законом - попросите поправить",
+        "unfavorable": "можно обсудить с банком",
         "clause": "п.",
-        "actions": "Что делать",
-        "none": "не найдено",
-        "risk": {"high": "🔴", "medium": "🟠", "low": "🟡"},
-        "grades": {"A": "нарушений и флагов нет", "B": "есть мелкие замечания", "C": "есть невыгодные условия",
-                   "D": "одно нарушение закона", "F": "несколько нарушений закона"},
+        "actions": "Что можно сделать до подписания",
+        "none": "нет",
+        "risk": {"high": "🔸", "medium": "🔹", "low": "▫️"},
+        "grades": {"A": "все в порядке", "B": "есть мелкие замечания", "C": "есть условия, которые можно обсудить",
+                   "D": "один пункт стоит поправить", "F": "несколько пунктов стоит поправить"},
     },
     "kk": {
         "title": "Шартты талдау",
@@ -40,20 +42,22 @@ T = {
         "gesv": "Кредиттің нақты құны (СЖТМ)",
         "per_year": "жылына",
         "gesv_low": "шартта {d} деп көрсетілген - бұл нақтыдан аз",
-        "summary": "Қорытынды: банкке алған сомаңыздан {o} артық қайтарасыз. Заң бұзушылықтар: {v}.",
+        "summary": "Банкке алған сомаңыздан {o} артық қайтарасыз.",
+        "sum_ok": "Шарт адал көрінеді ✅",
+        "sum_fix": "Қол қоймас бұрын банкпен талқылауға тұрарлық тармақтар: {n}. Бұл қалыпты жағдай - банк оларды түзете алады.",
         "monthly": "Ай сайынғы төлем",
         "overpay": "Артық төлем",
-        "fees": "Жасырын төлемдер",
-        "penalties": "Айыппұлдар (тек шарт бұзылса)",
-        "flags": "Қызыл жалаушалар",
-        "violation": "заң бұзушылық",
-        "unfavorable": "тиімсіз талап",
+        "fees": "Қосымша төлемдер",
+        "penalties": "Айыппұлдар (тек төлемді кешіктірсеңіз немесе мерзімінен бұрын өтесеңіз)",
+        "flags": "Назар аударыңыз",
+        "violation": "заңмен сәйкес емес - түзетуді сұраңыз",
+        "unfavorable": "банкпен талқылауға болады",
         "clause": "тармақ",
-        "actions": "Не істеу керек",
-        "none": "табылмады",
-        "risk": {"high": "🔴", "medium": "🟠", "low": "🟡"},
-        "grades": {"A": "бұзушылықтар мен ескертулер жоқ", "B": "шағын ескертулер бар", "C": "тиімсіз талаптар бар",
-                   "D": "бір заң бұзушылық", "F": "бірнеше заң бұзушылық"},
+        "actions": "Қол қоймас бұрын не істеуге болады",
+        "none": "жоқ",
+        "risk": {"high": "🔸", "medium": "🔹", "low": "▫️"},
+        "grades": {"A": "бәрі дұрыс", "B": "шағын ескертулер бар", "C": "талқылауға болатын талаптар бар",
+                   "D": "бір тармақты түзеткен жөн", "F": "бірнеше тармақты түзеткен жөн"},
     },
 }
 
@@ -84,7 +88,7 @@ def format_report(r: dict) -> list[str]:
     s = r.get("summary", {})
     grade = r.get("grade", "?")
 
-    violations = sum(1 for f in (r.get("red_flags") or []) if f.get("violation"))
+    flags_n = len(r.get("red_flags") or [])
     gesv = s.get("gesv_calculated") or s.get("gesv_declared")
     gesv_line = f"{t['gesv']}: <b>{_pct(gesv)}</b> {t['per_year']}"
     d = s.get("gesv_declared")
@@ -94,8 +98,9 @@ def format_report(r: dict) -> list[str]:
     head = [
         f"<b>📄 {t['title']}</b>",
         "",
-        f"<b>{t['summary'].format(o=_money(s.get('overpay')), v=violations)}</b>",
-        f"{t['grade']}: <b>{escape(grade)}</b> - {t['grades'].get(grade, '')}",
+        f"<b>{t['sum_ok'] if not flags_n else t['sum_fix'].format(n=flags_n)}</b>",
+        t['summary'].format(o=_money(s.get('overpay'))),
+        f"{t['grade']}: {t['grades'].get(grade, '')}",
         "",
         f"{t['amount']}: {_money(s.get('amount'))}",
         f"{t['received']}: {_money(s.get('received'))}",
@@ -110,10 +115,10 @@ def format_report(r: dict) -> list[str]:
 
     pens = r.get("penalties") or []
     if pens:
-        body += ["", f"<b>⚠️ {t['penalties']}</b>"]
+        body += ["", f"<b>📌 {t['penalties']}</b>"]
         body += [f"• {escape(p['name'])} ({_cl(t, p.get('clause'))})" for p in pens]
 
-    body += ["", f"<b>🚩 {t['flags']}</b>"]
+    body += ["", f"<b>🔍 {t['flags']}</b>"]
     flags = r.get("red_flags") or []
     if not flags:
         body.append(t["none"])
@@ -124,6 +129,8 @@ def format_report(r: dict) -> list[str]:
             line += f"\n<i>{escape(f['law_ref'])}</i>"
         body += [line, ""]
 
+    if not flags:
+        body.append("")
     tail = [f"<b>✅ {t['actions']}</b>"] + [f"{i}. {escape(a)}" for i, a in enumerate(r.get("actions") or [], 1)]
     tail += ["", f"<i>{escape(r.get('disclaimer', ''))}</i>"]
 

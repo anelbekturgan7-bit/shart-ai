@@ -2,26 +2,46 @@ name: Прогнать evals (модель бота)
 
 on:
   workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Версия промпта (v2, v3)"
+        default: "v3"
+      repeats:
+        description: "Сколько раз прогнать (1-3)"
+        default: "3"
 
 jobs:
   evals:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3]
     steps:
+      - name: Пропустить лишний повтор
+        id: gate
+        run: echo "go=$([ ${{ matrix.rep }} -le ${{ github.event.inputs.repeats }} ] && echo 1 || echo 0)" >> $GITHUB_OUTPUT
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == '1'
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == '1'
         with:
           python-version: "3.11"
-      - run: pip install -r bot/requirements.txt
+      - if: steps.gate.outputs.go == '1'
+        run: pip install -r bot/requirements.txt
       - name: Прогон 16 договоров через Claude API
+        if: steps.gate.outputs.go == '1'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT_VERSION: ${{ github.event.inputs.prompt }}
         run: python evals/run_api_eval.py out
-      - name: Метрики - настроечный набор (TEST)
+      - name: Метрики - TEST
+        if: steps.gate.outputs.go == '1'
         run: python evals/score.py out --details || true
-      - name: Метрики - слепой набор (H)
+      - name: Метрики - holdout
+        if: steps.gate.outputs.go == '1'
         run: python evals/score.py out --labels=holdout/labels_holdout.json --details || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: eval-outputs
-          path: out
+      - name: JSON-ответы в лог
+        if: steps.gate.outputs.go == '1'
+        run: for f in out/*.json; do echo "=== $f"; cat "$f"; echo; done

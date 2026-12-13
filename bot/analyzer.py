@@ -10,7 +10,8 @@ from pathlib import Path
 from anthropic import AsyncAnthropic
 
 ROOT = Path(__file__).resolve().parent.parent
-SYSTEM_PROMPT = (ROOT / "prompts" / "system_prompt_v2.md").read_text(encoding="utf-8")
+PROMPT_VERSION = os.environ.get("PROMPT_VERSION", "v3")
+SYSTEM_PROMPT = (ROOT / "prompts" / f"system_prompt_{PROMPT_VERSION}.md").read_text(encoding="utf-8")
 LEGAL_BASE = (ROOT / "legal_base_kk.md").read_text(encoding="utf-8")
 SCHEMA = (ROOT / "schema" / "output_schema_v2.json").read_text(encoding="utf-8")
 
