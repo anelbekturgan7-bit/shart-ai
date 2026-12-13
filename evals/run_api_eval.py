@@ -5,6 +5,8 @@
 Договоры из contracts/ и holdout/contracts/ отправляются как текст.
 """
 import asyncio
+import logging
+logging.basicConfig(level=logging.INFO, format="%(message)s")
 import json
 import sys
 from pathlib import Path

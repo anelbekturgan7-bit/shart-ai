@@ -101,8 +101,8 @@ async def main():
         raise SystemExit(f"TELEGRAM_BOT_TOKEN неверный ({len(token)} символов): {hint}")
     from analyzer import provider
     if provider() == "gemini":
-        if not gkey.startswith("AIza"):
-            raise SystemExit("GEMINI_API_KEY неверный: ключ Google AI Studio начинается с AIza")
+        if len(gkey) < 20:
+            raise SystemExit("GEMINI_API_KEY пустой или обрезан")
         logging.info("Модель: Gemini (бесплатный уровень)")
     elif not key.startswith("sk-ant-"):
         raise SystemExit("ANTHROPIC_API_KEY неверный: ключ должен начинаться с sk-ant-")

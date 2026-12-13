@@ -85,6 +85,35 @@ async def _ask(content_blocks: list) -> dict:
     return await _ask_claude(content_blocks)
 
 
+_GEMINI_MODEL = None
+
+
+async def _gemini_model(client) -> str:
+    """Берет GEMINI_MODEL, а если не задан - самую новую доступную Flash-модель для текста."""
+    global _GEMINI_MODEL
+    if _GEMINI_MODEL:
+        return _GEMINI_MODEL
+    wanted = os.environ.get("GEMINI_MODEL", "").strip()
+    names = []
+    async for m in await client.aio.models.list():
+        acts = getattr(m, "supported_actions", None) or []
+        if "generateContent" in acts:
+            names.append(m.name.split("/")[-1])
+    logging.info("Gemini: доступные модели: %s", ", ".join(names))
+    if wanted and wanted in names:
+        _GEMINI_MODEL = wanted
+    else:
+        bad = ("lite", "tts", "image", "live", "audio", "embed", "preview", "exp", "latest", "transcribe")
+        flash = [n for n in names if "flash" in n and not any(b in n for b in bad)]
+        def ver(n):
+            nums = re.findall(r"\d+(?:\.\d+)?", n)
+            return float(nums[0]) if nums else 0.0
+        flash.sort(key=ver, reverse=True)
+        _GEMINI_MODEL = flash[0] if flash else (wanted or "gemini-2.5-flash")
+    logging.info("Gemini: выбрана модель %s", _GEMINI_MODEL)
+    return _GEMINI_MODEL
+
+
 async def _ask_gemini(content_blocks: list) -> dict:
     from google import genai
     from google.genai import types
@@ -99,7 +128,7 @@ async def _ask_gemini(content_blocks: list) -> dict:
     parts.append(types.Part.from_text(text=USER_INSTRUCTION))
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+    model = await _gemini_model(client)
     resp = await client.aio.models.generate_content(
         model=model,
         contents=[types.Content(role="user", parts=parts)],
