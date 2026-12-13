@@ -1,0 +1,68 @@
+OK   TEST-001: grade A, flags 0
+OK   TEST-002: grade F, flags 3
+OK   TEST-003: grade F, flags 5
+OK   TEST-004: grade F, flags 5
+OK   TEST-005: grade C, flags 1
+OK   TEST-006: grade F, flags 5
+OK   H-01: grade A, flags 0
+OK   H-02: grade D, flags 1
+OK   H-03: grade F, flags 2
+OK   H-04: grade F, flags 2
+OK   H-05: grade D, flags 1
+OK   H-06: grade F, flags 3
+OK   H-07: grade A, flags 0
+OK   H-08: grade F, flags 2
+OK   H-09: grade D, flags 1
+OK   H-10: grade F, flags 2
+[36;1mpython evals/score.py out --details || true[0m
+skip H-01.json: нет разметки для H-01
+skip H-02.json: нет разметки для H-02
+skip H-03.json: нет разметки для H-03
+skip H-04.json: нет разметки для H-04
+skip H-05.json: нет разметки для H-05
+skip H-06.json: нет разметки для H-06
+skip H-07.json: нет разметки для H-07
+skip H-08.json: нет разметки для H-08
+skip H-09.json: нет разметки для H-09
+skip H-10.json: нет разметки для H-10
+Договор   Recall       Лишние  Наруш.     Ссылки       Оценка  Перепл.  ГЭСВ
+TEST-001  -            0       -          -            A/A     да       да
+TEST-002  4/4 (100%)   0       3/4 (75%)  3/3 (100%)   F/F     да       да
+TEST-003  5/5 (100%)   0       4/5 (80%)  4/4 (100%)   F/F     да       да
+TEST-004  6/6 (100%)   0       5/6 (83%)  5/5 (100%)   F/F     да       да
+TEST-005  1/1 (100%)   0       1/1 (100%) -            C/C     да       да
+TEST-006  4/4 (100%)   1       4/4 (100%) 1/3 (33%)    F/F     да       да
+
+ИТОГО
+recall         20/20 (100%)
+extra_flags    1
+violation_acc  17/20 (85%)
+citation_acc   13/15 (87%)
+grade_match    6/6 (100%)
+overpay_ok     6/6 (100%)
+gesv_ok        6/6 (100%)
+[36;1mpython evals/score.py out --labels=holdout/labels_holdout.json --details || true[0m
+skip TEST-001.json: нет разметки для TEST-001
+skip TEST-002.json: нет разметки для TEST-002
+skip TEST-003.json: нет разметки для TEST-003
+skip TEST-004.json: нет разметки для TEST-004
+skip TEST-005.json: нет разметки для TEST-005
+skip TEST-006.json: нет разметки для TEST-006
+Договор   Recall       Лишние  Наруш.     Ссылки       Оценка  Перепл.  ГЭСВ
+H-01      -            0       -          -            A/A     да       да
+H-02      1/1 (100%)   0       1/1 (100%) 1/1 (100%)   D/D     да       да
+H-03      2/2 (100%)   0       2/2 (100%) 2/2 (100%)   F/F     да       да
+H-04      2/2 (100%)   0       2/2 (100%) 2/2 (100%)   F/F     да       да
+H-05      1/1 (100%)   0       1/1 (100%) 1/1 (100%)   D/D     да       да
+H-06      2/2 (100%)   1       2/2 (100%) 2/2 (100%)   F/F     да       да
+H-07      0/1 (0%)     0       -          -            A/B     да       да
+H-08      2/2 (100%)   0       2/2 (100%) 2/2 (100%)   F/F     да       да
+H-09      1/1 (100%)   0       1/1 (100%) 1/1 (100%)   D/D     да       да
+H-10      2/2 (100%)   0       2/2 (100%) 2/2 (100%)   F/F     да       да
+recall         13/14 (93%)
+extra_flags    1
+violation_acc  13/13 (100%)
+citation_acc   13/13 (100%)
+grade_match    9/10 (90%)
+overpay_ok     10/10 (100%)
+gesv_ok        10/10 (100%)
