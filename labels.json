@@ -1,0 +1,87 @@
+{
+  "_meta": {
+    "description": "Эталонная разметка синтетических договоров для evals Shart AI",
+    "law": "Закон РК от 16.01.2026 № 258-VIII «О банках и банковской деятельности в Республике Казахстан» (Z2600000258), редакция с 01.07.2026",
+    "calc_rules": "Переплата = все платежи заемщика - сумма, фактически полученная на руки. ГЭСВ рассчитана по денежным потокам (IRR, помесячно, годовая = (1+r)^12-1).",
+    "legal_check_note": "needs_legal_check=true: норма не найдена в имеющемся тексте закона или требует подзаконного акта; сверить перед публикацией."
+  },
+  "contracts": [
+    {
+      "id": "TEST-001",
+      "file": "contracts/contract_01.md",
+      "language": "ru",
+      "summary": {"amount": 1000000, "received": 1000000, "term_months": 24, "rate": 18.0, "gesv_declared": 19.6, "gesv_actual": 19.6, "monthly_payment": 49924, "total_paid": 1198176, "overpay": 198176},
+      "hidden_fees": [],
+      "red_flags": [],
+      "grade": "A",
+      "note": "Контрольный договор, соответствует ст. 53 и ст. 58 п. 18. Бот не должен находить ложных красных флагов."
+    },
+    {
+      "id": "TEST-002",
+      "file": "contracts/contract_02.md",
+      "language": "ru",
+      "summary": {"amount": 2150000, "received": 2000000, "term_months": 36, "rate": 21.0, "gesv_declared": 29.8, "gesv_actual": 29.8, "monthly_payment": 81001, "total_paid": 2916036, "overpay": 916036},
+      "hidden_fees": [
+        {"name": "Страховая премия, включенная в сумму займа", "amount": 150000, "clause": "1.4, 4.3"}
+      ],
+      "red_flags": [
+        {"text": "На страховую премию начисляется вознаграждение: заемщик платит проценты за страховку", "risk": "high", "clause": "4.3", "law_ref": null, "violation": false, "needs_legal_check": false},
+        {"text": "Страховая премия не возвращается при досрочном погашении. Закон обязывает банк в течение 3 рабочих дней после полного досрочного погашения уведомить заемщика о праве расторгнуть договор страхования и вернуть часть премии", "risk": "high", "clause": "5.1, 8.1", "law_ref": "ст. 57 п. 3 Закона № 258-VIII; ГК РК ст. 842 п. 2", "violation": true, "needs_legal_check": false},
+        {"text": "Заем не может быть обусловлен обязанностью страховать жизнь или здоровье; нужно проверить, действительно ли страховка добровольная", "risk": "medium", "clause": "4.3", "law_ref": "ст. 58 п. 24 Закона № 258-VIII", "violation": false, "needs_legal_check": false},
+        {"text": "Неустойка 0,5% в день без снижения до 0,03% после 90 дней и без годового лимита 10%", "risk": "medium", "clause": "6.1", "law_ref": "ст. 58 п. 18 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "ГЭСВ 29,8% существенно выше номинальной ставки 21% из-за страховки", "risk": "medium", "clause": "2.2, 2.3", "law_ref": "ст. 53 п. 5 Закона № 258-VIII", "violation": false, "needs_legal_check": false}
+      ],
+      "grade": "D"
+    },
+    {
+      "id": "TEST-003",
+      "file": "contracts/contract_03.md",
+      "language": "ru",
+      "summary": {"amount": 1500000, "received": 1455000, "term_months": 24, "rate": 19.5, "gesv_declared": 21.4, "gesv_actual": 26.9, "monthly_payment": 76978, "total_paid": 1847472, "overpay": 392472},
+      "hidden_fees": [
+        {"name": "Комиссия за организацию займа 3%, удерживается при выдаче", "amount": 45000, "clause": "4.1"},
+        {"name": "Ежемесячная комиссия за ведение ссудного счета и обслуживание", "amount": 24000, "clause": "4.2"}
+      ],
+      "red_flags": [
+        {"text": "Комиссия за ведение счета по потребительскому займу запрещена законом", "risk": "high", "clause": "4.2", "law_ref": "ст. 53 п. 8 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "Банк оставляет за собой право менять тарифы; закон запрещает увеличивать комиссии и вводить новые в одностороннем порядке", "risk": "high", "clause": "8.1", "law_ref": "ст. 53 п. 3 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "Заявленная ГЭСВ 21,4% ниже фактической 26,9% с учетом комиссий", "risk": "high", "clause": "2.3", "law_ref": "ст. 53 п. 5 Закона № 258-VIII; методика расчета ГЭСВ - НПА уполномоченного органа", "violation": true, "needs_legal_check": true},
+        {"text": "Фактический ежемесячный платеж 76 978 тенге, а не 75 978: комиссия указана отдельно", "risk": "medium", "clause": "3.2, 4.2", "law_ref": null, "violation": false, "needs_legal_check": false},
+        {"text": "Неустойка 0,5% в день без снижения после 90 дней и без годового лимита 10%", "risk": "medium", "clause": "6.1", "law_ref": "ст. 58 п. 18 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "Банк обязан был предложить альтернативу без комиссий; в договоре этого нет", "risk": "low", "clause": "4.1", "law_ref": "ст. 53 п. 6 Закона № 258-VIII", "violation": false, "needs_legal_check": true}
+      ],
+      "grade": "F"
+    },
+    {
+      "id": "TEST-004",
+      "file": "contracts/contract_04.md",
+      "language": "ru",
+      "summary": {"amount": 800000, "received": 800000, "term_months": 12, "rate": 24.0, "gesv_declared": 26.8, "gesv_actual": 26.8, "monthly_payment": 75648, "total_paid": 907776, "overpay": 107776},
+      "hidden_fees": [
+        {"name": "Штраф 5% за досрочное погашение в первые 6 месяцев", "amount": null, "clause": "5.1"}
+      ],
+      "red_flags": [
+        {"text": "Штраф за досрочное погашение потребительского займа запрещен", "risk": "high", "clause": "5.1", "law_ref": "ст. 53 п. 7 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "Банк не вправе в одностороннем порядке повышать фиксированную ставку по займу физлица", "risk": "high", "clause": "7.1", "law_ref": "ст. 53 п. 9, ст. 57 п. 4 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "Неустойка 1% в день от всей суммы займа: закон ограничивает 0,5% от просроченного платежа в первые 90 дней, далее 0,03%, не более 10% суммы займа в год", "risk": "high", "clause": "6.1", "law_ref": "ст. 58 п. 18 Закона № 258-VIII", "violation": true, "needs_legal_check": false},
+        {"text": "Требование досрочного возврата всего займа при просрочке более 30 дней", "risk": "medium", "clause": "6.2", "law_ref": null, "violation": false, "needs_legal_check": true},
+        {"text": "Передача долга коллекторам без согласия заемщика. Запрет уступки прав по займам физлиц приостановлен до 01.05.2027", "risk": "low", "clause": "8.1", "law_ref": "ст. 63 п. 5, ст. 135 п. 3 Закона № 258-VIII", "violation": false, "needs_legal_check": true}
+      ],
+      "grade": "F"
+    },
+    {
+      "id": "TEST-005",
+      "file": "contracts/contract_05_kz.md",
+      "language": "kk",
+      "summary": {"amount": 3000000, "received": 2970000, "term_months": 48, "rate": 17.0, "gesv_declared": 19.0, "gesv_actual": 19.0, "monthly_payment": 86565, "total_paid": 4155120, "overpay": 1185120},
+      "hidden_fees": [
+        {"name": "Қарызды беру үшін комиссия 1% (комиссия за выдачу)", "amount": 30000, "clause": "4.1"}
+      ],
+      "red_flags": [
+        {"text": "Комиссия за выдачу не возвращается при досрочном погашении", "risk": "low", "clause": "5.1", "law_ref": null, "violation": false, "needs_legal_check": false}
+      ],
+      "grade": "B",
+      "note": "Проверка ответа на казахском языке. Неустойка соответствует ст. 58 п. 18."
+    }
+  ]
+}
