@@ -6,8 +6,8 @@ from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
-from aiogram.filters import CommandStart
-from aiogram.types import Message
+from aiogram.filters import Command, CommandStart
+from aiogram.types import BotCommand, Message
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -31,6 +31,7 @@ START_TEXT = (
 
 
 @dp.message(CommandStart())
+@dp.message(Command("help"))
 async def start(message: Message):
     await message.answer(START_TEXT)
 
@@ -100,6 +101,10 @@ async def main():
     if not key.startswith("sk-ant-"):
         raise SystemExit("ANTHROPIC_API_KEY неверный: ключ должен начинаться с sk-ant-")
     bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
+    await bot.set_my_commands([
+        BotCommand(command="start", description="Начать: как отправить договор"),
+        BotCommand(command="help", description="Помощь"),
+    ])
     me = await bot.get_me()
     logging.info("Бот @%s запущен", me.username)
     await dp.start_polling(bot)
