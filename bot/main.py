@@ -7,13 +7,15 @@ from pathlib import Path
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BotCommand, Message
+from aiogram.types import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from analyzer import AnalysisError, analyze  # noqa: E402
 from formatter import format_report  # noqa: E402
+import insurance  # noqa: E402
+import multiloan  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
@@ -21,9 +23,11 @@ dp = Dispatcher()
 MAX_BYTES = 20 * 1024 * 1024  # Telegram отдает ботам файлы до 20 МБ
 
 START_TEXT = (
-    "<b>Shart AI</b> - разбор кредитного договора за минуту.\n\n"
-    "Отправьте договор займа PDF-файлом или фото страницы. Я покажу переплату, скрытые платежи, "
-    "условия, которые противоречат закону РК, и что с этим делать.\n\n"
+    "<b>Shart AI</b> помогает платить за кредиты меньше.\n\n"
+    "📄 Отправьте договор займа PDF-файлом или фото: покажу переплату, реальную ставку, скрытые платежи "
+    "и как сэкономить на досрочном погашении.\n"
+    "💳 Несколько кредитов? Подскажу, куда выгоднее внести деньги.\n"
+    "🛡 Закрыли кредит? Расскажу, как вернуть часть страховки.\n\n"
     "🔒 Перед отправкой закройте ФИО, ИИН, адрес и номера счетов: для разбора они не нужны.\n\n"
     "<b>Shart AI</b> - кредит шартын бір минутта талдау. Шартты PDF немесе фото түрінде жіберіңіз.\n\n"
     "<i>Это не юридическая консультация. / Бұл заңгерлік кеңес емес.</i>"
@@ -33,7 +37,16 @@ START_TEXT = (
 @dp.message(CommandStart())
 @dp.message(Command("help"))
 async def start(message: Message):
-    await message.answer(START_TEXT)
+    lang = multiloan.lang_of(message)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")],
+        insurance.button(lang),
+    ])
+    await message.answer(START_TEXT, reply_markup=kb)
+
+
+multiloan.register(dp)
+insurance.register(dp)
 
 
 async def _run(message: Message, bot: Bot, file_id: str, size: int, media_type: str):
@@ -78,7 +91,12 @@ async def on_photo(message: Message, bot: Bot):
 
 @dp.message()
 async def other(message: Message):
-    await message.answer("Отправьте договор займа PDF-файлом или фото страницы.")
+    lang = multiloan.lang_of(message)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")],
+        insurance.button(lang),
+    ])
+    await message.answer("Отправьте договор займа PDF-файлом или фото страницы, или выберите:", reply_markup=kb)
 
 
 def _clean(name: str) -> str:
@@ -111,6 +129,8 @@ async def main():
     bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
     await bot.set_my_commands([
         BotCommand(command="start", description="Начать: как отправить договор"),
+        BotCommand(command="kredity", description="Несколько кредитов: куда гасить"),
+        BotCommand(command="strahovka", description="Как вернуть страховку"),
         BotCommand(command="help", description="Помощь"),
     ])
     me = await bot.get_me()
