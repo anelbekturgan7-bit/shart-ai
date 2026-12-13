@@ -7,7 +7,8 @@ from pathlib import Path
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (BotCommand, CallbackQuery, FSInputFile, InlineKeyboardButton,
+                           InlineKeyboardMarkup, Message)
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -15,12 +16,33 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 from analyzer import AnalysisError, QuotaExhausted, analyze  # noqa: E402
 from formatter import format_report  # noqa: E402
 import insurance  # noqa: E402
+import limits  # noqa: E402
 import multiloan  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
 
 MAX_BYTES = 20 * 1024 * 1024  # Telegram отдает ботам файлы до 20 МБ
+DEMO_DIR = Path(__file__).resolve().parent / "demo"
+DEMO = {
+    "ru": {"button": "📄 Пример разбора",
+           "caption": "Пример договора (вымышленный банк и заемщик). Вот что я в нем нашла:",
+           "after": "Это готовый пример. Отправьте свой договор PDF-файлом или фото, и я разберу его так же. "
+                    "Можно переслать мне и этот файл, чтобы посмотреть, как идет разбор."},
+    "kk": {"button": "📄 Талдау үлгісі",
+           "caption": "Шарт үлгісі (банк пен қарыз алушы ойдан алынған). Онда мынаны таптым:",
+           "after": "Бұл дайын үлгі. Өз шартыңызды PDF немесе фото түрінде жіберіңіз, мен оны дәл осылай талдаймын."},
+}
+LIMIT_TEXT = ("Сегодня вы уже разобрали несколько договоров: это бесплатный демо-проект, "
+              "поэтому лимит 3 договора в день на человека. Попробуйте завтра или посмотрите «📄 Пример разбора».")
+
+
+def menu(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=DEMO[lang]["button"], callback_data="demo")],
+        [InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")],
+        insurance.button(lang),
+    ])
 
 START_TEXT = (
     "<b>Shart AI</b> помогает платить за кредиты меньше.\n\n"
@@ -37,12 +59,25 @@ START_TEXT = (
 @dp.message(CommandStart())
 @dp.message(Command("help"))
 async def start(message: Message):
-    lang = multiloan.lang_of(message)
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")],
-        insurance.button(lang),
-    ])
-    await message.answer(START_TEXT, reply_markup=kb)
+    await message.answer(START_TEXT, reply_markup=menu(multiloan.lang_of(message)))
+
+
+@dp.callback_query(F.data == "demo")
+@dp.message(Command("primer", "demo"))
+async def demo(event):
+    message = event.message if isinstance(event, CallbackQuery) else event
+    if isinstance(event, CallbackQuery):
+        await event.answer()
+    lang = multiloan.lang_of(event)
+    t = DEMO[lang]
+    await message.answer_document(FSInputFile(DEMO_DIR / "primer_dogovora.pdf", filename="Primer_dogovora.pdf"),
+                                  caption=t["caption"])
+    report_path = DEMO_DIR / "report.json"
+    if report_path.exists():
+        import json
+        for part in format_report(json.loads(report_path.read_text(encoding="utf-8"))):
+            await message.answer(part)
+    await message.answer(t["after"])
 
 
 multiloan.register(dp)
@@ -52,6 +87,10 @@ insurance.register(dp)
 async def _run(message: Message, bot: Bot, file_id: str, size: int, media_type: str):
     if size and size > MAX_BYTES:
         await message.answer("Файл больше 20 МБ. Отправьте PDF поменьше или фото отдельных страниц.")
+        return
+    uid = message.from_user.id if message.from_user else 0
+    if not limits.take(uid, "analyze"):
+        await message.answer(LIMIT_TEXT)
         return
     wait = await message.answer("⏳ Читаю договор, это займет около минуты...")
     try:
@@ -63,6 +102,7 @@ async def _run(message: Message, bot: Bot, file_id: str, size: int, media_type: 
         await message.answer("Бесплатный лимит разборов на сегодня закончился. Попробуйте завтра.")
     except AnalysisError:
         logging.exception("analysis failed")
+        limits.give_back(uid, "analyze")
         await message.answer("Не получилось разобрать договор. Попробуйте отправить PDF или более четкое фото.")
     except Exception:
         logging.exception("unexpected error")
@@ -93,12 +133,8 @@ async def on_photo(message: Message, bot: Bot):
 
 @dp.message()
 async def other(message: Message):
-    lang = multiloan.lang_of(message)
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")],
-        insurance.button(lang),
-    ])
-    await message.answer("Отправьте договор займа PDF-файлом или фото страницы, или выберите:", reply_markup=kb)
+    await message.answer("Отправьте договор займа PDF-файлом или фото страницы, или выберите:",
+                         reply_markup=menu(multiloan.lang_of(message)))
 
 
 def _clean(name: str) -> str:
@@ -131,13 +167,27 @@ async def main():
     bot = Bot(token, default=DefaultBotProperties(parse_mode="HTML"))
     await bot.set_my_commands([
         BotCommand(command="start", description="Начать: как отправить договор"),
+        BotCommand(command="primer", description="Пример разбора договора"),
         BotCommand(command="kredity", description="Несколько кредитов: куда гасить"),
         BotCommand(command="strahovka", description="Как вернуть страховку"),
         BotCommand(command="help", description="Помощь"),
     ])
+    try:
+        await bot.set_my_short_description(
+            "Покажу, сколько на самом деле стоит ваш кредит: переплата, реальная ставка, скрытые платежи. RU / KZ")
+        await bot.set_my_description(
+            "Shart AI помогает платить за кредиты меньше.\n\n"
+            "📄 Разбор договора займа: переплата, реальная ставка (ГЭСВ), скрытые платежи, экономия при досрочном погашении\n"
+            "💳 Несколько кредитов: какой гасить первым\n"
+            "🛡 Как вернуть часть страховки\n\n"
+            "Учебный проект, не юридическая консультация. Перед отправкой закройте ФИО, ИИН и номера счетов.")
+        await bot.set_my_short_description(
+            "Кредиттің нақты құнын көрсетемін: артық төлем, нақты мөлшерлеме, жасырын төлемдер.", language_code="kk")
+    except Exception:
+        logging.exception("could not set description")
     me = await bot.get_me()
     logging.info("Бот @%s запущен", me.username)
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, drop_pending_updates=False)
 
 
 if __name__ == "__main__":

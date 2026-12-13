@@ -347,6 +347,7 @@ def register(dp: Dispatcher):
 
     async def _from_file(message: Message, bot: Bot, state: FSMContext, file_id: str, media_type: str):
         from analyzer import QuotaExhausted, extract_loan
+        import limits
         key = message.chat.id
         async with _locks[key]:
             data = await state.get_data()
@@ -355,6 +356,8 @@ def register(dp: Dispatcher):
         wait = await message.answer(T[lang]["reading"])
         quota = False
         try:
+            if not limits.take(message.from_user.id, "extract"):
+                raise QuotaExhausted()
             buf = await bot.download(file_id)
             loan = loan_from_extract(await asyncio.wait_for(extract_loan(buf.read(), media_type), timeout=90))
         except QuotaExhausted:

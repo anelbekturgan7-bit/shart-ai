@@ -1,21 +1,29 @@
 name: Запустить бота (демо)
 
+# Бот работает постоянно: каждые 5 часов стартует новый запуск на 5 ч 40 мин,
+# а предыдущий останавливается (concurrency), так что перерыв меньше минуты.
 on:
+  schedule:
+    - cron: "17 */5 * * *"
   workflow_dispatch:
     inputs:
       minutes:
-        description: "Сколько минут боту работать (не больше 120)"
+        description: "Сколько минут боту работать (не больше 345)"
         required: true
-        default: "60"
+        default: "340"
       model:
         description: "Модель: gemini (бесплатно) или claude (платно)"
         required: true
         default: "gemini"
 
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: true
+
 jobs:
   bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 125
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,14 +36,16 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          LLM_PROVIDER: ${{ github.event.inputs.model }}
+          LLM_PROVIDER: ${{ github.event.inputs.model || 'gemini' }}
+          OWNER_IDS: ${{ vars.OWNER_IDS }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "Нет секрета TELEGRAM_BOT_TOKEN"; exit 1; fi
           if [ "$LLM_PROVIDER" = "gemini" ] && [ -z "$GEMINI_API_KEY" ]; then
             echo "Нет секрета GEMINI_API_KEY (Settings -> Secrets and variables -> Actions)"; exit 1; fi
           if [ "$LLM_PROVIDER" = "claude" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "Нет секрета ANTHROPIC_API_KEY"; exit 1; fi
-          M=$(( ${{ github.event.inputs.minutes }} > 120 ? 120 : ${{ github.event.inputs.minutes }} ))
+          IN="${{ github.event.inputs.minutes || '340' }}"
+          M=$(( IN > 345 ? 345 : IN ))
           echo "Бот работает $M минут"
           set +e
           timeout "${M}m" python bot/main.py
