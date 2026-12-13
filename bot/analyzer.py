@@ -99,7 +99,7 @@ async def _ask_gemini(content_blocks: list) -> dict:
     parts.append(types.Part.from_text(text=USER_INSTRUCTION))
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
     resp = await client.aio.models.generate_content(
         model=model,
         contents=[types.Content(role="user", parts=parts)],
