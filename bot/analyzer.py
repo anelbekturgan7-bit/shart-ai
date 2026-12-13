@@ -1,5 +1,6 @@
 """Разбор договора через Claude API: промпт v2 + правовая база + схема ответа."""
 import base64
+import logging
 import json
 import os
 import re
@@ -58,12 +59,17 @@ async def analyze(file_bytes: bytes, media_type: str) -> dict:
 
     resp = await _client().messages.create(
         model=os.environ.get("CLAUDE_MODEL", "claude-sonnet-5-5"),
-        max_tokens=4096,
+        max_tokens=16000,
         system=SYSTEM_BLOCKS,
         messages=[{"role": "user", "content": [source_block, {"type": "text", "text": USER_INSTRUCTION}]}],
     )
     text = "".join(b.text for b in resp.content if b.type == "text")
+    logging.info("Claude: stop_reason=%s, output_tokens=%s, input_tokens=%s, cache_read=%s",
+                 resp.stop_reason, resp.usage.output_tokens, resp.usage.input_tokens,
+                 getattr(resp.usage, "cache_read_input_tokens", None))
     try:
         return _parse_json(text)
     except (json.JSONDecodeError, AnalysisError) as e:
+        logging.error("Не удалось разобрать JSON (stop_reason=%s). Начало ответа: %s ... Конец: %s",
+                      resp.stop_reason, text[:300], text[-300:])
         raise AnalysisError(f"Не удалось разобрать ответ модели: {e}") from e
