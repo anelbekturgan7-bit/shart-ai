@@ -18,6 +18,7 @@ from formatter import format_report  # noqa: E402
 import insurance  # noqa: E402
 import limits  # noqa: E402
 import stats  # noqa: E402
+import voice  # noqa: E402
 import multiloan  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -51,6 +52,7 @@ START_TEXT = (
     "и как сэкономить на досрочном погашении.\n"
     "💳 Несколько кредитов? Подскажу, куда выгоднее внести деньги.\n"
     "🛡 Закрыли кредит? Расскажу, как вернуть часть страховки.\n\n"
+    "🎙 Можно спросить голосом, на русском или казахском.\n\n"
     "🔒 Перед отправкой закройте ФИО, ИИН, адрес и номера счетов: для разбора они не нужны.\n\n"
     "<b>Shart AI</b> кредитке аз төлеуге көмектеседі: шартты PDF немесе фото түрінде жіберіңіз, бірнеше кредит болса - қайсысын бірінші өтеу керегін, ал кредит жабылса - сақтандыруды қалай қайтаруды айтамын.\n\n"
     "<i>Это не юридическая консультация. / Бұл заңгерлік кеңес емес.</i>"
@@ -102,7 +104,7 @@ async def track(handler, event, data):
             stats.record(cb.from_user.id, cb.data if cb.data in ("demo", "multi", "ins") else "button")
         elif m and m.from_user:
             t = (m.text or "").split()[0].lower() if m.text else ""
-            ev = ("file" if (m.document or m.photo) else
+            ev = ("voice" if (m.voice or m.audio or m.video_note) else "file" if (m.document or m.photo) else
                   {"/start": "start", "/help": "start", "/primer": "demo", "/demo": "demo", "/kredity": "multi",
                    "/loans": "multi", "/strahovka": "ins", "/insurance": "ins"}.get(t, "text"))
             if t not in ("/stats", "/myid"):
@@ -163,6 +165,59 @@ async def on_photo(message: Message, bot: Bot):
     await _run(message, bot, photo.file_id, photo.file_size, "image/jpeg")
 
 
+VOICE = {
+    "ru": {"heard": "🎙 Вы сказали: «{t}»", "loading": "🎙 Распознавание речи еще загружается, попробуйте через минуту.",
+           "off": "🎙 Голосовые сообщения пока недоступны. Напишите текстом или отправьте договор.",
+           "empty": "🎙 Не расслышала. Попробуйте еще раз, ближе к микрофону.",
+           "multi": "Похоже, у вас несколько кредитов. Нажмите кнопку, и я подскажу, куда выгоднее вносить деньги:",
+           "ins": "Похоже, вопрос про страховку. Нажмите кнопку:",
+           "demo": "Покажу пример разбора:",
+           "other": "Чтобы разобрать кредит, отправьте договор PDF-файлом или фото. Или выберите:"},
+    "kk": {"heard": "🎙 Сіз айттыңыз: «{t}»", "loading": "🎙 Сөйлеуді тану әлі жүктелуде, бір минуттан кейін қайталаңыз.",
+           "off": "🎙 Дауыстық хабарламалар әзірге қолжетімсіз. Мәтінмен жазыңыз немесе шартты жіберіңіз.",
+           "empty": "🎙 Естімедім. Микрофонға жақынырақ қайталап көріңіз.",
+           "multi": "Бірнеше кредит бар сияқты. Батырманы басыңыз:",
+           "ins": "Сақтандыру туралы сұрақ сияқты. Батырманы басыңыз:",
+           "demo": "Талдау үлгісін көрсетемін:",
+           "other": "Кредитті талдау үшін шартты PDF немесе фото түрінде жіберіңіз. Немесе таңдаңыз:"},
+}
+
+
+@dp.message(F.voice | F.audio | F.video_note)
+async def on_voice(message: Message, bot: Bot):
+    lang = multiloan.lang_of(message)
+    v = VOICE[lang]
+    if voice.state() != "ready":
+        await message.answer(v["loading"] if voice.state() == "loading" else v["off"])
+        return
+    media = message.voice or message.audio or message.video_note
+    if (media.duration or 0) > 120:
+        await message.answer("🎙 Сообщение длиннее 2 минут. Запишите покороче, пожалуйста.")
+        return
+    try:
+        buf = await bot.download(media.file_id)
+        text = await voice.transcribe(buf.read(), ".mp4" if message.video_note else ".oga")
+    except Exception:
+        logging.exception("voice failed")
+        await message.answer(v["empty"])
+        return
+    if not text:
+        await message.answer(v["empty"])
+        return
+    await message.answer(v["heard"].format(t=text[:500].replace("<", "‹").replace(">", "›")))
+    it = voice.intent(text)
+    if it == "multi":
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")]])
+        await message.answer(v["multi"], reply_markup=kb)
+    elif it == "ins":
+        await message.answer(v["ins"], reply_markup=InlineKeyboardMarkup(inline_keyboard=[insurance.button(lang)]))
+    elif it == "demo":
+        await message.answer(v["demo"], reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text=DEMO[lang]["button"], callback_data="demo")]]))
+    else:
+        await message.answer(v["other"], reply_markup=menu(lang))
+
+
 @dp.message()
 async def other(message: Message):
     await message.answer("Отправьте договор займа PDF-файлом или фото страницы, или выберите:",
@@ -217,6 +272,7 @@ async def main():
             "Кредиттің нақты құнын көрсетемін: артық төлем, нақты мөлшерлеме, жасырын төлемдер.", language_code="kk")
     except Exception:
         logging.exception("could not set description")
+    voice.start_loading()
     me = await bot.get_me()
     logging.info("Бот @%s запущен", me.username)
     await dp.start_polling(bot, drop_pending_updates=os.environ.get("DROP_PENDING", "no") == "yes")
