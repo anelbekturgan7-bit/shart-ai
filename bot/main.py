@@ -187,7 +187,7 @@ async def main():
         logging.exception("could not set description")
     me = await bot.get_me()
     logging.info("Бот @%s запущен", me.username)
-    await dp.start_polling(bot, drop_pending_updates=False)
+    await dp.start_polling(bot, drop_pending_updates=os.environ.get("DROP_PENDING", "no") == "yes")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,14 @@ on:
         description: "Модель: gemini (бесплатно) или claude (платно)"
         required: true
         default: "gemini"
+      drop_pending:
+        description: "Пропустить сообщения, пришедшие пока бот был выключен (yes/no)"
+        required: false
+        default: "no"
+
+permissions:
+  contents: read
+  actions: write
 
 concurrency:
   group: telegram-bot
@@ -38,6 +46,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           LLM_PROVIDER: ${{ github.event.inputs.model || 'gemini' }}
           OWNER_IDS: ${{ vars.OWNER_IDS }}
+          DROP_PENDING: ${{ github.event.inputs.drop_pending || 'no' }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "Нет секрета TELEGRAM_BOT_TOKEN"; exit 1; fi
           if [ "$LLM_PROVIDER" = "gemini" ] && [ -z "$GEMINI_API_KEY" ]; then
@@ -52,3 +61,10 @@ jobs:
           rc=$?
           if [ $rc -eq 124 ]; then echo "Время вышло, бот остановлен"; exit 0; fi
           exit $rc
+      # Эстафета: перед окончанием запускаем следующий запуск, он заменит этот (concurrency).
+      # Расписание выше остается запасным вариантом.
+      - name: Запустить следующую смену
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run run-bot.yml --repo ${{ github.repository }} --ref main -f minutes=340 -f model=${{ github.event.inputs.model || 'gemini' }}
