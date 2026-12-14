@@ -1,0 +1,11 @@
+torch
+torchaudio
+soundfile
+numpy
+transformers<5
+onnx
+onnxruntime
+hydra-core
+omegaconf
+sentencepiece
+tqdm
