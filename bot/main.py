@@ -204,6 +204,10 @@ async def on_voice(message: Message, bot: Bot):
     if not text:
         await message.answer(v["empty"])
         return
+    spoken = voice.detect_lang(text)
+    if spoken:
+        multiloan.LANG_PREF[message.from_user.id] = spoken
+        lang, v = spoken, VOICE[spoken]
     await message.answer(v["heard"].format(t=text[:500].replace("<", "‹").replace(">", "›")))
     it = voice.intent(text)
     if it == "multi":
@@ -220,8 +224,12 @@ async def on_voice(message: Message, bot: Bot):
 
 @dp.message()
 async def other(message: Message):
-    await message.answer("Отправьте договор займа PDF-файлом или фото страницы, или выберите:",
-                         reply_markup=menu(multiloan.lang_of(message)))
+    if message.text and message.from_user:
+        spoken = voice.detect_lang(message.text)
+        if spoken:
+            multiloan.LANG_PREF[message.from_user.id] = spoken
+    lang = multiloan.lang_of(message)
+    await message.answer(VOICE[lang]["other"], reply_markup=menu(lang))
 
 
 def _clean(name: str) -> str:

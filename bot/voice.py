@@ -84,14 +84,26 @@ async def transcribe(data: bytes, suffix: str = ".oga") -> str:
             pass
 
 
+KK_LETTERS = set("әғқңөұүһіӘҒҚҢӨҰҮҺІ")
+
+
+def detect_lang(text: str):
+    """kk, если в тексте есть казахские буквы; ru, если кириллица без них; None, если не понять."""
+    if any(c in KK_LETTERS for c in text):
+        return "kk"
+    if any("а" <= c.lower() <= "я" for c in text):
+        return "ru"
+    return None
+
+
 def intent(text: str) -> str:
     """Куда направить голосовой запрос. Считает код по ключевым словам, без модели и без расхода квоты."""
     t = text.lower()
-    if any(k in t for k in ("страхов", "сақтандыр", "insurance")):
+    if any(k in t for k in ("страхов", "сақтанд", "insurance")):
         return "ins"
     if any(k in t for k in ("несколько кредит", "куда гасить", "какой гасить", "какой кредит", "бірнеше кредит",
-                            "қайсысын", "кредиты", "кредиттер", "several loans")):
+                            "қайсысын", "қайсы", "кредиты", "кредиттер", "несие", "өтеу", "several loans")):
         return "multi"
-    if any(k in t for k in ("пример", "үлгі", "demo", "example")):
+    if any(k in t for k in ("пример", "үлгі", "мысал", "demo", "example")):
         return "demo"
     return "other"

@@ -105,8 +105,14 @@ T = {
 }
 
 
+LANG_PREF: dict = {}  # язык, на котором человек говорит или пишет (важнее настроек Telegram)
+
+
 def lang_of(message_or_cb) -> str:
-    code = (getattr(message_or_cb.from_user, "language_code", "") or "").lower()
+    u = message_or_cb.from_user
+    if u and u.id in LANG_PREF:
+        return LANG_PREF[u.id]
+    code = (getattr(u, "language_code", "") or "").lower()
     return "kk" if code.startswith("kk") else "ru"
 
 
