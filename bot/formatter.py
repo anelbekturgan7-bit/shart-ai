@@ -8,6 +8,8 @@ T = {
     "ru": {
         "title": "Разбор договора",
         "cost_h": "Сколько на самом деле стоит этот кредит",
+        "balloon": "⚠️ <b>Крупный платеж в конце срока: около {b}</b>\n   Все месяцы, кроме последнего, вы платите {p}, а последний платеж намного больше. Так бывает, когда часть долга гасится одной суммой в конце. Сверьте с графиком погашения и заранее планируйте эту сумму.",
+        "e_balloon": "Точную экономию при досрочном погашении здесь не считаю: из-за крупного платежа в конце обычная формула даст неверную цифру. Спросите в банке новый график после частичного погашения.",
         "k_over": "Переплата",
         "k_over_d": "вернете {tot} за {rec}",
         "k_rate": "Реальная ставка (ГЭСВ)",
@@ -60,6 +62,8 @@ T = {
     "kk": {
         "title": "Шартты талдау",
         "cost_h": "Бұл кредит шын мәнінде қаншаға түседі",
+        "balloon": "⚠️ <b>Мерзім соңында үлкен төлем: шамамен {b}</b>\n   Соңғысынан басқа айларда {p} төлейсіз, ал соңғы төлем әлдеқайда көп. Өтеу кестесімен салыстырып, бұл соманы алдын ала жоспарлаңыз.",
+        "e_balloon": "Соңында үлкен төлем болғандықтан, мерзімінен бұрын өтеудің нақты үнемін мұнда есептемеймін. Ішінара өтегеннен кейін банктен жаңа кесте сұраңыз.",
         "k_over": "Артық төлем",
         "k_over_d": "{rec} алып, {tot} қайтарасыз",
         "k_rate": "Нақты мөлшерлеме (СЖТМ)",
@@ -155,6 +159,14 @@ def format_report(r: dict) -> list[str]:
     if lt in caps and gesv is not None:
         cmp_line = "   " + t["cmp"].format(kind=t["kinds"][lt], cap=_pct(caps[lt])) + " " + (t["cmp_ok"] if gesv <= caps[lt] else t["cmp_bad"])
 
+    # Крупный последний платеж (balloon): итого больше, чем платеж x срок. Считает код, не модель.
+    balloon = None
+    mp, n = s.get("monthly_payment"), s.get("term_months")
+    if tot and mp and n and n > 1:
+        last = tot - mp * (n - 1)
+        if last > 3 * mp:
+            balloon = last
+
     head = [
         f"<b>📄 {t['title']}</b>",
         "",
@@ -165,6 +177,7 @@ def format_report(r: dict) -> list[str]:
         f"📈 {t['k_rate']}: <b>{_pct(gesv)}</b> {t['per_year']}",
         (f"   {rate_note}" if rate_note else None),
         cmp_line,
+        (t["balloon"].format(b=_money(balloon), p=_money(mp)) if balloon else None),
         f"🔍 {t['k_hidden']}: <b>{t['k_hidden_d'].format(n=len(fees), s=_money(fee_sum)) if fees else t['none']}</b>",
         "",
         f"<b>{t['details']}</b>",
@@ -198,12 +211,14 @@ def format_report(r: dict) -> list[str]:
     if not flags:
         body.append("")
 
-    e = early_repayment(s)
+    e = None if balloon else early_repayment(s)
     body += [f"<b>💡 {t['early_h']}</b>"]
     if e:
         if e["months_saved"] > 0:
             body.append("• " + t["e_extra"].format(x=_money(e["extra"]), m=e["months_saved"], s=_money(e["saved_extra"])))
         body.append("• " + t["e_half"].format(m=e["half_months"], s=_money(e["saved_half"])))
+    if balloon:
+        body.append("• " + t["e_balloon"])
     body += ["• " + x for x in t["tips"]]
     names = " ".join((x.get("name") or "").lower() for x in fees + (r.get("red_flags") or []))
     if "страх" in names or "сақтандыр" in names:
