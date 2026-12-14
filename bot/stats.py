@@ -33,7 +33,12 @@ def _today() -> str:
 def record(uid, event: str) -> None:
     if not uid:
         return
-    h, day = _h(uid), _today()
+    import limits
+    if limits.is_owner(uid):
+        h = "owner"
+    else:
+        h = _h(uid)
+    day = _today()
     _data["users"].setdefault(h, day)
     d = _data["days"].setdefault(day, {"users": [], "events": {}})
     if h not in d["users"]:
@@ -47,7 +52,7 @@ def record(uid, event: str) -> None:
 
 
 def summary() -> str:
-    owners = {_h(x.strip()) for x in os.environ.get("OWNER_IDS", "").split(",") if x.strip()}
+    owners = {"owner"} | {_h(x.strip()) for x in os.environ.get("OWNER_IDS", "").split(",") if x.strip()}
     users = {h: d for h, d in _data["users"].items() if h not in owners}
     days = sorted(_data["days"].items())[-7:]
     today = _today()

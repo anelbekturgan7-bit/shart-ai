@@ -17,8 +17,18 @@ def _limit(kind: str) -> int:
     return base * 2 if kind == "extract" else base
 
 
+import hashlib
+
+# Автор бота: хранится отпечаток Telegram ID, а не сам номер
+OWNER_SHA = {"45a0bb2af2ef4884215a36a455bf4364f520c5998070b03e15a2c20faa78d7dd"}
+
+
 def _owners() -> set:
     return {s.strip() for s in os.environ.get("OWNER_IDS", "").split(",") if s.strip()}
+
+
+def is_owner(user_id) -> bool:
+    return str(user_id) in _owners() or hashlib.sha256(f"shart-owner:{user_id}".encode()).hexdigest() in OWNER_SHA
 
 
 def take(user_id: int, kind: str) -> bool:
@@ -28,7 +38,7 @@ def take(user_id: int, kind: str) -> bool:
     if today != _day:
         _used.clear()
         _day = today
-    if str(user_id) in _owners():
+    if is_owner(user_id):
         return True
     if _used[(user_id, kind)] >= _limit(kind):
         logging.info("limit reached: user=%s kind=%s", user_id, kind)

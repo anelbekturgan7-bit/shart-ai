@@ -83,7 +83,7 @@ async def demo(event):
 
 @dp.message(Command("stats"))
 async def on_stats(message: Message):
-    if str(message.from_user.id) in limits._owners():
+    if limits.is_owner(message.from_user.id):
         await message.answer(stats.summary())
     else:
         await message.answer("Эта команда только для автора бота.")
