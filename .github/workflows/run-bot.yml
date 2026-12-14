@@ -39,6 +39,16 @@ jobs:
           python-version: "3.11"
       - name: Установить зависимости
         run: pip install -r bot/requirements.txt
+      - name: Восстановить статистику
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/shart_stats
+          key: bot-stats-${{ github.run_id }}
+          restore-keys: bot-stats-
+      - name: Папка статистики
+        run: |
+          mkdir -p /tmp/shart_stats
+          [ -f /tmp/shart_stats/stats.json ] || echo '{"users": {}, "days": {}}' > /tmp/shart_stats/stats.json
       - name: Запустить бота
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -61,6 +71,18 @@ jobs:
           rc=$?
           if [ $rc -eq 124 ]; then echo "Время вышло, бот остановлен"; exit 0; fi
           exit $rc
+      - name: Сохранить статистику
+        if: success() || failure()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/shart_stats
+          key: bot-stats-${{ github.run_id }}
+      - name: Статистика (без личных данных)
+        if: success() || failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OWNER_IDS: ${{ vars.OWNER_IDS }}
+        run: python bot/stats.py || true
       # Эстафета: перед окончанием запускаем следующий запуск, он заменит этот (concurrency).
       # Расписание выше остается запасным вариантом.
       - name: Запустить следующую смену

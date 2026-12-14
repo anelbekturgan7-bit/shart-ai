@@ -17,6 +17,7 @@ from analyzer import AnalysisError, QuotaExhausted, analyze  # noqa: E402
 from formatter import format_report  # noqa: E402
 import insurance  # noqa: E402
 import limits  # noqa: E402
+import stats  # noqa: E402
 import multiloan  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -78,6 +79,37 @@ async def demo(event):
         for part in format_report(json.loads(report_path.read_text(encoding="utf-8"))):
             await message.answer(part)
     await message.answer(t["after"])
+
+
+@dp.message(Command("stats"))
+async def on_stats(message: Message):
+    if str(message.from_user.id) in limits._owners():
+        await message.answer(stats.summary())
+    else:
+        await message.answer("Эта команда только для автора бота.")
+
+
+@dp.message(Command("myid"))
+async def on_myid(message: Message):
+    await message.answer(f"Ваш Telegram ID: <code>{message.from_user.id}</code>")
+
+
+@dp.update.outer_middleware()
+async def track(handler, event, data):
+    try:
+        m, cb = event.message, event.callback_query
+        if cb and cb.from_user:
+            stats.record(cb.from_user.id, cb.data if cb.data in ("demo", "multi", "ins") else "button")
+        elif m and m.from_user:
+            t = (m.text or "").split()[0].lower() if m.text else ""
+            ev = ("file" if (m.document or m.photo) else
+                  {"/start": "start", "/help": "start", "/primer": "demo", "/demo": "demo", "/kredity": "multi",
+                   "/loans": "multi", "/strahovka": "ins", "/insurance": "ins"}.get(t, "text"))
+            if t not in ("/stats", "/myid"):
+                stats.record(m.from_user.id, ev)
+    except Exception:
+        logging.exception("stats failed")
+    return await handler(event, data)
 
 
 multiloan.register(dp)
