@@ -1,0 +1,98 @@
+name: Eval harness
+
+# 1) unit: тесты кода (деньги, balloon, лавина, страховка, язык, лимиты) - на каждое изменение, бесплатно.
+# 2) llm-smoke: 5 договоров через модель бота - только если менялись промпт, схема, analyzer или пороги.
+# 3) voice: распознавание речи Iris-ASR - только если менялся bot/voice.py.
+# Вручную: suite=full прогоняет все 16 договоров.
+on:
+  push:
+    branches: [main]
+    paths: ["bot/**", "prompts/**", "schema/**", "evals/**", "tests/**", "labels.json", "holdout/labels_holdout.json"]
+  pull_request:
+    paths: ["bot/**", "prompts/**", "schema/**", "evals/**", "tests/**", "labels.json", "holdout/labels_holdout.json"]
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "smoke (5 договоров) или full (16)"
+        default: "smoke"
+      model:
+        description: "gemini (бесплатно) или claude (платно)"
+        default: "gemini"
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      llm: ${{ steps.f.outputs.llm }}
+      voice: ${{ steps.f.outputs.voice }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: f
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "llm=true" >> $GITHUB_OUTPUT; echo "voice=false" >> $GITHUB_OUTPUT; exit 0; fi
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          git fetch -q origin "$BASE" 2>/dev/null || true
+          CH=$(git diff --name-only "$BASE" HEAD 2>/dev/null || git diff --name-only HEAD~1 HEAD)
+          echo "$CH"
+          echo "$CH" | grep -qE '^(prompts/|schema/|bot/analyzer.py|evals/baseline.json|evals/harness.py)' && echo "llm=true" >> $GITHUB_OUTPUT || echo "llm=false" >> $GITHUB_OUTPUT
+          echo "$CH" | grep -qE '^bot/voice.py' && echo "voice=true" >> $GITHUB_OUTPUT || echo "voice=false" >> $GITHUB_OUTPUT
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r bot/requirements.txt pytest
+      - name: Тесты кода
+        run: |
+          python -m pytest -q tests | tee pytest.txt
+          { echo "## Unit-тесты кода"; echo '```'; tail -3 pytest.txt; echo '```'; } >> $GITHUB_STEP_SUMMARY
+
+  llm:
+    needs: [changes, unit]
+    if: needs.changes.outputs.llm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r bot/requirements.txt
+      - name: LLM evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_PROVIDER: ${{ github.event.inputs.model || 'gemini' }}
+        run: python evals/harness.py --suite ${{ github.event.inputs.suite || 'smoke' }} --out harness_out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: harness-${{ github.run_id }}
+          path: harness_out
+
+  voice:
+    needs: [changes, unit]
+    if: needs.changes.outputs.voice == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-iris-asr-v1
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
+          pip install -q -r bot/requirements.txt
+          pip install -q -r bot/requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Голосовые
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: cd bot && python test_voice.py | tee ../voice.txt && { echo "## Голосовые (Iris-ASR)"; echo '```'; cat ../voice.txt; echo '```'; } >> $GITHUB_STEP_SUMMARY

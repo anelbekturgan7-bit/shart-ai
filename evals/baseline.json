@@ -1,0 +1,9 @@
+{
+  "_comment": "Пороги качества. Harness падает, если метрика ниже порога. Обновлять только осознанно, с записью в evals/HARNESS.md.",
+  "smoke": {"contracts": ["TEST-002", "TEST-004", "H-01", "H-03", "H-07"],
+            "min": {"completed": 1.0, "recall": 0.85, "violation_acc": 0.8, "citation_acc": 0.6,
+                    "overpay_ok": 0.75, "gesv_ok": 0.75}},
+  "full": {"contracts": "all",
+           "min": {"completed": 0.95, "recall": 0.85, "violation_acc": 0.8, "citation_acc": 0.6,
+                   "grade_match": 0.75, "overpay_ok": 0.9, "gesv_ok": 0.9}}
+}
