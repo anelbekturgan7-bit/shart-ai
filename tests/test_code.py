@@ -107,3 +107,10 @@ def test_score_parses_norms_and_clauses():
     assert score.clauses("п. 2.1, 7.1") == {"2.1", "7.1"}
     assert "ст53п7" in score.norms("ст. 53 п. 7 Закона")
     assert "ст53п6" in score.norms("53-бап 6-тармақ")
+
+
+# ---------- Устойчивость к сломанному JSON модели (найдено harness, H-03, 15.12.2026) ----------
+def test_broken_json_is_repaired():
+    import analyzer
+    out = analyzer._parse_json('```json\n{"summary": {"overpay": 1} "red_flags": [{"clause": "2.1"}]}\n```')
+    assert out["summary"]["overpay"] == 1 and out["red_flags"][0]["clause"] == "2.1"

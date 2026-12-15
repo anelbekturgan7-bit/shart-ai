@@ -54,7 +54,17 @@ def _parse_json(text: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end == -1:
         raise AnalysisError("Модель не вернула JSON")
-    return json.loads(text[start : end + 1])
+    raw = text[start : end + 1]
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        # Модель иногда пропускает запятую или кавычку: чиним синтаксис, не трогая смысл.
+        from json_repair import repair_json
+        fixed = repair_json(raw, return_objects=True)
+        if not isinstance(fixed, dict) or "summary" not in fixed:
+            raise
+        logging.warning("JSON ответа модели был сломан и восстановлен (json_repair)")
+        return fixed
 
 
 async def analyze_text(contract_text: str) -> dict:
@@ -144,7 +154,7 @@ def _is_daily_quota(e: Exception) -> bool:
     return "RESOURCE_EXHAUSTED" in t and ("per day" in t.lower() or "PerDay" in t or "requests_per_day" in t)
 
 
-async def _ask_gemini(content_blocks: list, system=None, instruction=None, fast: bool = False) -> dict:
+async def _ask_gemini_once(content_blocks: list, system=None, instruction=None, fast: bool = False) -> dict:
     import asyncio
     from google import genai
     from google.genai import types
@@ -199,6 +209,19 @@ async def _ask_gemini(content_blocks: list, system=None, instruction=None, fast:
     except (json.JSONDecodeError, AnalysisError) as e:
         logging.error("Gemini: не удалось разобрать JSON. Начало: %s ... Конец: %s", text[:300], text[-300:])
         raise AnalysisError(f"Не удалось разобрать ответ модели: {e}") from e
+
+
+async def _ask_gemini(content_blocks, system=None, instruction=None, fast=False) -> dict:
+    """Если ответ модели не разобрать даже после починки, просим модель еще раз (один повтор)."""
+    try:
+        return await _ask_gemini_once(content_blocks, system=system, instruction=instruction, fast=fast)
+    except QuotaExhausted:
+        raise
+    except AnalysisError as e:
+        if "разобрать" not in str(e) and "не вернула JSON" not in str(e):
+            raise
+        logging.warning("Повторяю запрос к модели после сломанного JSON")
+        return await _ask_gemini_once(content_blocks, system=system, instruction=instruction, fast=fast)
 
 
 async def _ask_claude(content_blocks: list, system=None, instruction=None) -> dict:
