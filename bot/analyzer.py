@@ -61,7 +61,8 @@ def _parse_json(text: str) -> dict:
         # Модель иногда пропускает запятую или кавычку: чиним синтаксис, не трогая смысл.
         from json_repair import repair_json
         fixed = repair_json(raw, return_objects=True)
-        if not isinstance(fixed, dict) or "summary" not in fixed:
+        # Чинить можно синтаксис, но не терять смысл: без ключевых полей ответ не принимаем
+        if not isinstance(fixed, dict) or not {"summary", "red_flags", "grade"} <= set(fixed) or not fixed.get("grade"):
             raise
         logging.warning("JSON ответа модели был сломан и восстановлен (json_repair)")
         return fixed
@@ -191,10 +192,14 @@ async def _ask_gemini_once(content_blocks: list, system=None, instruction=None, 
                     logging.warning("Gemini %s: дневной лимит исчерпан, переключаюсь на следующую модель", model)
                     _EXHAUSTED.add(model)
                     break
-                if attempt < 2 and any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")):
+                busy = any(c in str(e) for c in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+                if busy and attempt < 2:
                     logging.warning("Gemini %s занят (%s), повтор через %s с", model, str(e)[:60], 15 * (attempt + 1))
                     await asyncio.sleep(15 * (attempt + 1))
                     continue
+                if busy:  # модель перегружена: пробуем следующую, а не падаем
+                    logging.warning("Gemini %s перегружена, пробую следующую модель", model)
+                    break
                 raise
         if resp is not None:
             break

@@ -112,5 +112,12 @@ def test_score_parses_norms_and_clauses():
 # ---------- Устойчивость к сломанному JSON модели (найдено harness, H-03, 15.12.2026) ----------
 def test_broken_json_is_repaired():
     import analyzer
-    out = analyzer._parse_json('```json\n{"summary": {"overpay": 1} "red_flags": [{"clause": "2.1"}]}\n```')
+    out = analyzer._parse_json('```json\n{"summary": {"overpay": 1} "red_flags": [{"clause": "2.1"}], "grade": "C"}\n```')
     assert out["summary"]["overpay"] == 1 and out["red_flags"][0]["clause"] == "2.1"
+
+
+def test_repair_rejects_answer_without_findings():
+    import json as _j
+    import analyzer
+    with pytest.raises(_j.JSONDecodeError):
+        analyzer._parse_json('{"summary": {"overpay": 1} "red_flags": ')
