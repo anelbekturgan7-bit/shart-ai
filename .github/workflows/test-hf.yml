@@ -1,10 +1,14 @@
-name: Проверить Hugging Face zero-shot
+name: Проверить классификатор жалоб
 on: workflow_dispatch
 jobs:
   t:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: python n8n/test_zeroshot.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install -q -r bot/requirements.txt
+          pip install -q -r bot/requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python n8n/test_zeroshot.py

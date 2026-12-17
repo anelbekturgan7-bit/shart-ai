@@ -15,6 +15,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from analyzer import AnalysisError, QuotaExhausted, analyze  # noqa: E402
 from formatter import format_report  # noqa: E402
+import complaints  # noqa: E402
 import insurance  # noqa: E402
 import limits  # noqa: E402
 import stats  # noqa: E402
@@ -44,6 +45,7 @@ def menu(lang: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=DEMO[lang]["button"], callback_data="demo")],
         [InlineKeyboardButton(text=multiloan.T[lang]["button"], callback_data="multi")],
         insurance.button(lang),
+        complaints.button(lang),
     ])
 
 START_TEXT = (
@@ -52,6 +54,7 @@ START_TEXT = (
     "и как сэкономить на досрочном погашении.\n"
     "💳 Несколько кредитов? Подскажу, куда выгоднее внести деньги.\n"
     "🛡 Закрыли кредит? Расскажу, как вернуть часть страховки.\n\n"
+    "📝 Проблема с банком? Примем жалобу текстом или голосом.\n"
     "🎙 Можно отправить голосовое на казахском или русском: пойму и отвечу на том же языке.\n\n"
     "🔒 Перед отправкой закройте ФИО, ИИН, адрес и номера счетов: для разбора они не нужны.\n\n"
     "<b>Shart AI</b> кредитке аз төлеуге көмектеседі: шартты PDF немесе фото түрінде жіберіңіз, бірнеше кредит болса - қайсысын бірінші өтеу керегін, ал кредит жабылса - сақтандыруды қалай қайтаруды айтамын.\n"
@@ -102,12 +105,12 @@ async def track(handler, event, data):
     try:
         m, cb = event.message, event.callback_query
         if cb and cb.from_user:
-            stats.record(cb.from_user.id, cb.data if cb.data in ("demo", "multi", "ins") else "button")
+            stats.record(cb.from_user.id, cb.data if cb.data in ("demo", "multi", "ins", "compl") else "button")
         elif m and m.from_user:
             t = (m.text or "").split()[0].lower() if m.text else ""
             ev = ("voice" if (m.voice or m.audio or m.video_note) else "file" if (m.document or m.photo) else
                   {"/start": "start", "/help": "start", "/primer": "demo", "/demo": "demo", "/kredity": "multi",
-                   "/loans": "multi", "/strahovka": "ins", "/insurance": "ins"}.get(t, "text"))
+                   "/loans": "multi", "/strahovka": "ins", "/insurance": "ins", "/complaint": "compl"}.get(t, "text"))
             if t not in ("/stats", "/myid"):
                 stats.record(m.from_user.id, ev)
     except Exception:
@@ -115,6 +118,7 @@ async def track(handler, event, data):
     return await handler(event, data)
 
 
+complaints.register(dp)
 multiloan.register(dp)
 insurance.register(dp)
 
@@ -173,6 +177,7 @@ VOICE = {
            "multi": "Похоже, у вас несколько кредитов. Нажмите кнопку, и я подскажу, куда выгоднее вносить деньги:",
            "ins": "Похоже, вопрос про страховку. Нажмите кнопку:",
            "demo": "Покажу пример разбора:",
+           "complaint": "Похоже, вы хотите пожаловаться на банк. Нажмите кнопку и опишите проблему:",
            "other": "Чтобы разобрать кредит, отправьте договор PDF-файлом или фото. Или выберите:"},
     "kk": {"heard": "🎙 Сіз айттыңыз: «{t}»", "loading": "🎙 Сөйлеуді тану әлі жүктелуде, бір минуттан кейін қайталаңыз.",
            "off": "🎙 Дауыстық хабарламалар әзірге қолжетімсіз. Мәтінмен жазыңыз немесе шартты жіберіңіз.",
@@ -180,6 +185,7 @@ VOICE = {
            "multi": "Бірнеше кредит бар сияқты. Батырманы басыңыз:",
            "ins": "Сақтандыру туралы сұрақ сияқты. Батырманы басыңыз:",
            "demo": "Талдау үлгісін көрсетемін:",
+           "complaint": "Банкке шағым жасағыңыз келетін сияқты. Батырманы басып, мәселені сипаттаңыз:",
            "other": "Кредитті талдау үшін шартты PDF немесе фото түрінде жіберіңіз. Немесе таңдаңыз:"},
 }
 
@@ -216,6 +222,8 @@ async def on_voice(message: Message, bot: Bot):
         await message.answer(v["multi"], reply_markup=kb)
     elif it == "ins":
         await message.answer(v["ins"], reply_markup=InlineKeyboardMarkup(inline_keyboard=[insurance.button(lang)]))
+    elif it == "complaint":
+        await message.answer(v["complaint"], reply_markup=InlineKeyboardMarkup(inline_keyboard=[complaints.button(lang)]))
     elif it == "demo":
         await message.answer(v["demo"], reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[[InlineKeyboardButton(text=DEMO[lang]["button"], callback_data="demo")]]))
@@ -264,6 +272,7 @@ async def main():
     await bot.set_my_commands([
         BotCommand(command="start", description="Начать: как отправить договор"),
         BotCommand(command="primer", description="Пример разбора договора"),
+        BotCommand(command="complaint", description="Пожаловаться на банк"),
         BotCommand(command="kredity", description="Несколько кредитов: куда гасить"),
         BotCommand(command="strahovka", description="Как вернуть страховку"),
         BotCommand(command="help", description="Помощь"),

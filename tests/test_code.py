@@ -89,6 +89,8 @@ def test_insurance_pro_rata():
     ("Сақтандыруды қалай қайтаруға болады?", "kk", "ins"),
     ("Покажи пример", "ru", "demo"),
     ("Привет", "ru", "other"),
+    ("С карты списали деньги, хочу пожаловаться", "ru", "complaint"),
+    ("Банкке шағым жазғым келеді", "kk", "complaint"),
 ])
 def test_voice_lang_and_intent(text, lang, intent):
     assert voice.detect_lang(text) == lang and voice.intent(text) == intent
@@ -121,3 +123,9 @@ def test_repair_rejects_answer_without_findings():
     import analyzer
     with pytest.raises(_j.JSONDecodeError):
         analyzer._parse_json('{"summary": {"overpay": 1} "red_flags": ')
+
+
+def test_complaint_ticket_format():
+    import complaints
+    t = complaints._ticket()
+    assert t.startswith("SH-") and len(t) == 8

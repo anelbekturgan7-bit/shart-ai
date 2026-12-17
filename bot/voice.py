@@ -96,9 +96,19 @@ def detect_lang(text: str):
     return None
 
 
+FRAUD_WORDS = ("мошенни", "украли", "списали", "без моего ведома", "взломали", "алаяқ", "ұрлады", "шешіп алды")
+
+
+def is_fraud(text: str) -> bool:
+    t = text.lower()
+    return any(k in t for k in FRAUD_WORDS)
+
+
 def intent(text: str) -> str:
     """Куда направить голосовой запрос. Считает код по ключевым словам, без модели и без расхода квоты."""
     t = text.lower()
+    if is_fraud(t) or any(k in t for k in ("жалоб", "пожалов", "шағым")):
+        return "complaint"
     if any(k in t for k in ("страхов", "сақтанд", "insurance")):
         return "ins"
     if any(k in t for k in ("несколько кредит", "куда гасить", "какой гасить", "какой кредит", "бірнеше кредит",

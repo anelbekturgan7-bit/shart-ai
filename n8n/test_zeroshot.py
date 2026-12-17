@@ -1,28 +1,27 @@
-"""Проверка zero-shot классификации через Hugging Face Inference Providers (hf-inference)."""
-import json
-import os
-import urllib.request
+"""Проверка локальной zero-shot классификации жалоб (bot/classify.py) на примерах RU/KZ."""
+import sys
+import time
 
-LABELS = ["кредит", "карта", "мошенничество", "коллекторы", "депозит", "страховка", "другое"]
-TEXTS = ["С моей карты списали 50 тысяч, я никому код не сообщала, звонили из службы безопасности банка",
-         "Коллекторы звонят мне и родственникам каждый день, угрожают",
-         "Банк не принимает досрочное погашение кредита и требует комиссию",
-         "Картамнан ақша жоғалып кетті, біреу алаяқтық жасады"]
-MODELS = ["MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7", "MoritzLaurer/ModernBERT-large-zeroshot-v2.0",
-          "facebook/bart-large-mnli"]
-for m in MODELS:
-    print("==", m)
-    for t in TEXTS:
-        body = json.dumps({"inputs": t, "parameters": {"candidate_labels": LABELS, "hypothesis_template": "Эта жалоба про {}."}}).encode()
-        req = urllib.request.Request(f"https://router.huggingface.co/hf-inference/models/{m}", data=body,
-                                     headers={"Authorization": f"Bearer {os.environ['HF_TOKEN']}", "Content-Type": "application/json"})
-        try:
-            r = json.loads(urllib.request.urlopen(req, timeout=60).read())
-            top = r[0] if isinstance(r, list) else r
-            if isinstance(top, dict) and "labels" in top:
-                print(f"  {top['labels'][0]:<14} {top['scores'][0]:.2f} | {t[:50]}")
-            else:
-                print("  ", str(r)[:200])
-        except urllib.error.HTTPError as e:
-            print("  HTTP", e.code, e.read()[:200])
-            break
+sys.path.insert(0, "bot")
+import classify  # noqa: E402
+
+CASES = [("С моей карты списали 50 тысяч, я никому код не сообщала, звонили якобы из службы безопасности", "мошенничество"),
+         ("Коллекторы звонят мне и родственникам каждый день, угрожают", "коллекторы"),
+         ("Банк не принимает досрочное погашение кредита и требует комиссию", "кредит"),
+         ("Карту заблокировали без объяснений, не могу снять зарплату", "карта"),
+         ("Не выплачивают вознаграждение по вкладу, хотя срок депозита закончился", "депозит"),
+         ("Навязали страховку при оформлении кредита и не возвращают деньги", "страховка"),
+         ("Картамнан ақша жоғалып кетті, біреу алаяқтық жасады", "мошенничество"),
+         ("Коллекторлар күнде қоңырау шалып, қорқытады", "коллекторы")]
+classify.start_loading()
+while classify.state() == "loading":
+    time.sleep(1)
+print("state:", classify.state())
+ok = 0
+for text, exp in CASES:
+    t = time.time()
+    r = classify.classify(text)
+    hit = r.get("category") == exp
+    ok += hit
+    print(f"{'OK ' if hit else 'MISS'} {r.get('category'):<14} {r.get('score')} (ожидалось {exp}) {time.time()-t:.2f}s | {text[:45]}")
+print(f"accuracy {ok}/{len(CASES)}")
