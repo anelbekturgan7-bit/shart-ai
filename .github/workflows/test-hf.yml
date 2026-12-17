@@ -1,0 +1,10 @@
+name: Проверить Hugging Face zero-shot
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python n8n/test_zeroshot.py
