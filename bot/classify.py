@@ -17,6 +17,9 @@ def _load():
     global _pipe, _state
     t0 = time.time()
     try:
+        import torch
+        if not hasattr(torch.jit, "script"):  # в новых torch нет jit.script, а DeBERTa в transformers 4.x его вызывает
+            torch.jit.script = lambda fn=None, *a, **k: fn
         from transformers import pipeline
         _pipe = pipeline("zero-shot-classification", model=MODEL_ID, device=-1)
         _state = "ready"

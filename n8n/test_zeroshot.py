@@ -13,13 +13,6 @@ CASES = [("С моей карты списали 50 тысяч, я никому 
          ("Навязали страховку при оформлении кредита и не возвращают деньги", "страховка"),
          ("Картамнан ақша жоғалып кетті, біреу алаяқтық жасады", "мошенничество"),
          ("Коллекторлар күнде қоңырау шалып, қорқытады", "коллекторы")]
-try:
-    import transformers, torch
-    print("transformers", transformers.__version__, "torch", torch.__version__)
-    from transformers.models.deberta_v2 import modeling_deberta_v2  # noqa
-    print("deberta import ok")
-except Exception as e:
-    import traceback; traceback.print_exc()
 classify.start_loading()
 while classify.state() == "loading":
     time.sleep(1)
