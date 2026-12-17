@@ -15,6 +15,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from analyzer import AnalysisError, QuotaExhausted, analyze  # noqa: E402
 from formatter import format_report  # noqa: E402
+import classify  # noqa: E402
 import complaints  # noqa: E402
 import insurance  # noqa: E402
 import limits  # noqa: E402
@@ -300,6 +301,7 @@ async def main():
     except Exception:
         logging.exception("could not set description")
     voice.start_loading()
+    classify.start_loading()
     me = await bot.get_me()
     logging.info("Бот @%s запущен", me.username)
     await dp.start_polling(bot, drop_pending_updates=os.environ.get("DROP_PENDING", "no") == "yes")

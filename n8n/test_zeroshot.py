@@ -13,6 +13,13 @@ CASES = [("С моей карты списали 50 тысяч, я никому 
          ("Навязали страховку при оформлении кредита и не возвращают деньги", "страховка"),
          ("Картамнан ақша жоғалып кетті, біреу алаяқтық жасады", "мошенничество"),
          ("Коллекторлар күнде қоңырау шалып, қорқытады", "коллекторы")]
+try:
+    import transformers, torch
+    print("transformers", transformers.__version__, "torch", torch.__version__)
+    from transformers.models.deberta_v2 import modeling_deberta_v2  # noqa
+    print("deberta import ok")
+except Exception as e:
+    import traceback; traceback.print_exc()
 classify.start_loading()
 while classify.state() == "loading":
     time.sleep(1)
@@ -23,5 +30,5 @@ for text, exp in CASES:
     r = classify.classify(text)
     hit = r.get("category") == exp
     ok += hit
-    print(f"{'OK ' if hit else 'MISS'} {r.get('category'):<14} {r.get('score')} (ожидалось {exp}) {time.time()-t:.2f}s | {text[:45]}")
+    print(f"{'OK ' if hit else 'MISS'} {str(r.get('category')):<14} {r.get('score')} (ожидалось {exp}) {time.time()-t:.2f}s | {text[:45]}")
 print(f"accuracy {ok}/{len(CASES)}")

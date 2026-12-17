@@ -1,0 +1,361 @@
+{
+  "name": "Shart AI · Жалобы клиентов банков",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shart-complaints",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b9a6049b-774d-5868-a405-c813c633ea84",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "f5af4422-aa24-4d59-ae2d-f8f6205b9e24"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "secret",
+              "value": "ЗАМЕНИТЕ_НА_СВОЙ_СЕКРЕТ",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "admin_chat_id",
+              "value": "ВАШ_TELEGRAM_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "03187760-0c22-5aac-b2bf-8b3e73b311b2",
+      "name": "Настройки",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Webhook').item.json.headers['x-shart-secret'] }}",
+              "rightValue": "={{ $json.secret }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9def0d1f-a434-50a0-b387-5c62c93b467e",
+      "name": "Секрет верный?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ты аналитик службы обращений клиентов банков Казахстана. Разбери жалобу клиента.\n\nЖалоба (язык: {{ $('Webhook').item.json.body.lang }}):\n\"\"\"{{ $('Webhook').item.json.body.text }}\"\"\"\n\nПодсказка классификатора Hugging Face: {{ $('Webhook').item.json.body.hf_category || 'нет' }} (уверенность {{ $('Webhook').item.json.body.hf_score || 0 }}).\n\nВерни ТОЛЬКО JSON без markdown:\n{\"category\": одна из [кредит, карта, мошенничество, коллекторы, депозит, страховка, другое],\n \"summary\": \"суть жалобы в 1-2 предложениях на русском\",\n \"draft_reply\": \"черновик вежливого ответа клиенту на языке жалобы, 3-5 предложений, без обещаний вернуть деньги\",\n \"urgency\": \"высокая\" | \"средняя\" | \"низкая\"}"
+      },
+      "id": "98108c99-5bd8-517f-9627-991017b39605",
+      "name": "Резюме и ответ (LLM)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "2b76f2a2-8219-5376-8627-12c1eddd20e7",
+      "name": "Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        680,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.text || '';\nlet llm = {};\ntry { llm = JSON.parse(raw.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { llm = {}; }\nconst b = $('Webhook').first().json.body;\nconst hf = b.hf_category || '';\nconst hfScore = Number(b.hf_score || 0);\n// Гибридная классификация: уверенный ответ модели HF важнее, иначе категория от LLM\nconst category = (hf && hfScore >= 0.6) ? hf : (llm.category || hf || 'другое');\nreturn [{ json: {\n  'ID': b.id,\n  'Дата': b.date,\n  'Язык': b.lang,\n  'Источник': b.source === 'voice' ? 'голос' : 'текст',\n  'Категория': category,\n  'HF категория': hf,\n  'HF уверенность': hfScore,\n  'LLM категория': llm.category || '',\n  'Срочность': llm.urgency || '',\n  'Резюме': llm.summary || '',\n  'Черновик ответа': llm.draft_reply || '',\n  'Текст': b.text,\n  'Статус': 'новая'\n}}];"
+      },
+      "id": "d3e42316-26ce-545f-ad09-013a7a6a9d12",
+      "name": "Собрать запись",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "ВСТАВЬТЕ_ССЫЛКУ_НА_ТАБЛИЦУ",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Жалобы",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "3d2f31e8-b96d-52d4-8c53-140a3806d1a6",
+      "name": "Реестр в Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1140,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Собрать запись').item.json['Категория'] }}",
+              "rightValue": "мошенничество",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b8919d66-21db-543b-9a7f-56ec19899f07",
+      "name": "Мошенничество?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Настройки').item.json.admin_chat_id }}",
+        "text": "=🚨 Жалоба о мошенничестве {{ $('Собрать запись').item.json['ID'] }}\nСрочность: {{ $('Собрать запись').item.json['Срочность'] }}\n\n{{ $('Собрать запись').item.json['Резюме'] }}\n\nТекст: {{ $('Собрать запись').item.json['Текст'] }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "44911a97-0084-5980-9e8f-e15e1a907b69",
+      "name": "Уведомить ответственного",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1580,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ id: $('Собрать запись').item.json['ID'], category: $('Собрать запись').item.json['Категория'], summary: $('Собрать запись').item.json['Резюме'] }) }}",
+        "options": {}
+      },
+      "id": "e94c97c0-5469-525a-8a8b-e6229aa85c08",
+      "name": "Ответ боту",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"error\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "81a01731-0d06-54bf-84e4-d68dff8b51f8",
+      "name": "Отказ 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Настройки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Настройки": {
+      "main": [
+        [
+          {
+            "node": "Секрет верный?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Секрет верный?": {
+      "main": [
+        [
+          {
+            "node": "Резюме и ответ (LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Отказ 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Резюме и ответ (LLM)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Резюме и ответ (LLM)": {
+      "main": [
+        [
+          {
+            "node": "Собрать запись",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Собрать запись": {
+      "main": [
+        [
+          {
+            "node": "Реестр в Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Реестр в Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Мошенничество?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Мошенничество?": {
+      "main": [
+        [
+          {
+            "node": "Уведомить ответственного",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ответ боту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Уведомить ответственного": {
+      "main": [
+        [
+          {
+            "node": "Ответ боту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

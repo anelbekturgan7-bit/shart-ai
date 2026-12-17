@@ -17,6 +17,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 
+import classify
 import multiloan
 import voice
 
@@ -159,7 +160,13 @@ def register(dp: Dispatcher):
         now = datetime.utcnow() + timedelta(hours=5)
         payload = {"id": ticket, "date": now.strftime("%Y-%m-%d %H:%M"), "lang": lang, "source": source,
                    "text": text[:4000], "user": _anon(message.from_user.id), "chat_id": message.chat.id}
+        import asyncio
+        cls = await asyncio.get_running_loop().run_in_executor(None, classify.classify, text)
+        if cls:
+            payload.update(hf_category=cls["category"], hf_score=cls["score"], hf_scores=cls["scores"])
         res = await send_to_n8n(payload) or {}
+        if not res.get("category") and cls and cls["score"] >= 0.4:
+            res["category"] = cls["category"]
         try:
             await wait.delete()
         except Exception:
