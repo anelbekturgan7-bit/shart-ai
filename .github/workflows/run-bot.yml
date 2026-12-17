@@ -63,6 +63,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          N8N_COMPLAINTS_URL: ${{ secrets.N8N_COMPLAINTS_URL }}
+          N8N_SECRET: ${{ secrets.N8N_SECRET }}
           LLM_PROVIDER: ${{ github.event.inputs.model || 'gemini' }}
           OWNER_IDS: ${{ vars.OWNER_IDS }}
           DROP_PENDING: ${{ github.event.inputs.drop_pending || 'no' }}
