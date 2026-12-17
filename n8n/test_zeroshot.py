@@ -23,5 +23,5 @@ for text, exp in CASES:
     r = classify.classify(text)
     hit = r.get("category") == exp
     ok += hit
-    print(f"{'OK ' if hit else 'MISS'} {str(r.get('category')):<14} {r.get('score')} (ожидалось {exp}) {time.time()-t:.2f}s | {text[:45]}")
+    print(f"{'OK ' if hit else 'MISS'} {str(r.get('category')):<14} {r.get('score')} [{r.get('by')}] (ожидалось {exp}) {time.time()-t:.2f}s | {text[:45]}")
 print(f"accuracy {ok}/{len(CASES)}")

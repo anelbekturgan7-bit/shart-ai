@@ -46,4 +46,9 @@ def classify(text: str) -> dict:
     with _lock:
         r = _pipe(text[:2000], candidate_labels=LABELS, hypothesis_template=TEMPLATE)
     scores = dict(zip(r["labels"], [round(float(s), 3) for s in r["scores"]]))
-    return {"category": r["labels"][0], "score": scores[r["labels"][0]], "scores": scores}
+    out = {"category": r["labels"][0], "score": scores[r["labels"][0]], "scores": scores, "by": "model"}
+    # Правило поверх модели: мошенничество важнее не пропустить (recall), поэтому явные признаки решают сами
+    import voice
+    if voice.is_fraud(text) and out["category"] != "мошенничество":
+        out.update(category="мошенничество", score=1.0, by="rule")
+    return out
